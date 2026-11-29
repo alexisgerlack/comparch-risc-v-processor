@@ -1,48 +1,61 @@
 module next_pc_mux(
-    input  logic [31:0] current_pc,
     input  logic [31:0] pc_four,
-    input  logic [31:0] pc_j,
+    input  logic [31:0] pc_jalr,
+    input  logic [31:0] pc_branch,
     input  logic [2:0] funct3,
-    input  logic eq, lt, ltu,
-    output logic [31:0] next_pc,
-    output logic illegal
+    input logic is_b, is_jal, is_jalr,
+    input logic eq, lt, ltu,
+    output logic [31:0] next_pc
 );
     /*
-    alu_mux uses the inputs to determine the a and b that will go into the alu
+    next_pc_mux assigns the next pc. it determines if it is a branch, jal, jalr, or other and then assigns the proper value to next_pc
     Inputs:
-        current_pc - 32-bit wide program counter from register. This is the current program counter
-        pc_four - this is the current pc plus four. determined by the alu in a previous cycle
-        pc_j - this is the pc if a jump or branch was made.
-        pc_sel - this determines the current pc
-    Outputs:
+        NEXT_PC OPTIONS
+        pc_four - 32-bit current pc plus four. determined by the alu in a previous cycle
+        pc_jalr - 32-bit pc if it is jalr
+        pc_branch - 32 bit pc if a jump or branch was made.
+        INSTRUCTION INPUTS
+        funct3 - 3-bit funct3 retreieved from instruction in decode
+        is_b - single bit flag whether the instruction type is b
+        is_jal - single bit flag saying whether the instruction is jal
+        is_jalr - single bit flag saying whether the instruction is jalr
+        COMPARISON FLAGS
+        eq - whether the a and b operand are equal
+        lt - whether the signed a is less than the b operand
+        ltu - whether the unsigned a is less than the b operand
+    Output:
         next_pc - 32-bit program counter for next cycle
-        illegal - boolean value determining whether a valid a_sel or b_sel was used
     */
-    //pc_sel states
-    localparam logic [31:0] PC_FOUR = 1'b00;
-    localparam logic [31:0] PC_JUMP = 1'b01;
-    localparam logic [31:0] PC_JALR = 2'b10;
+    logic is_branch;
 
-    logic [1:0] pc_sel;
-
-    //determining pc_sel
-
-
-here use a block to determine if the branch is taken using case statement of funct3
-then use another block to determine pc_sel
-do this with a case statement defaulting to pc_four
-
-dw later lex this is easier than u think i just cant do it rn
-
-
-    //assigning the pc_sel value
+    //determining if the branch is true
     always_comb begin
-        illegal = 0;
-        case(pc_sel)
-            PC_FOUR: next_pc = pc_four;
-            PC_JUMP: next_pc = pc_jump;
-            default: illegal = 1;
+        is_branch = 0;
+        case(funct3)
+            000: is_branch = eq; //beq
+            001: is_branch = !eq; //bne
+            100: is_branch = lt; //blt
+            101: is_branch = !lt; //bge
+            110: is_branch = ltu; //bltu
+            111: is_branch = !ltu; //bgeu
+            default: is_branch = 0;
         endcase
     end
 
+    //assigning next_pc
+    always_comb begin
+        if (is_branch && is_b) begin
+            //if it is a branch and the branch is true
+            next_pc = pc_branch;
+        end else if (is_jal) begin
+            //if it is jal
+            next_pc = pc_branch;
+        end else if (is_jalr) begin
+            //if it is jalr
+            next_pc = pc_jalr;
+        end else begin
+            //default to normal
+            next_pc = pc_four;
+        end
+    end
 endmodule

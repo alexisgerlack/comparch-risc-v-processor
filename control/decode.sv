@@ -1,6 +1,6 @@
 module decode(
     input  logic [31:0] instruction,
-    output  logic is_r, is_i, is_load, is_store, is_branch, is_jal, is_jalr, is_lui, is_auipc,
+    output  logic is_r, is_i, is_load, is_store, is_b, is_jal, is_jalr, is_lui, is_auipc,
     output logic [3:0] alu_op,
     output logic [2:0] imm_sel,
     output logic [1:0] a_sel, b_sel,
@@ -20,7 +20,7 @@ module decode(
         is_i - single bit value telling us if the instruction is I-type
         is_load - single bit value telling us if the instruction is a load/all I type except JALR
         is_store - single bit value telling us if the instruction is S-type
-        is_branch - single bit value telling us if the instruction is B-type
+        is_b - single bit value telling us if the instruction is B-type
         is_jal - single bit value telling us if the instruction is J-type
         is_jalr - single bit value telling us if the instruction is jalr
         is_lui - single bit value telling us if the instruction is lui
@@ -117,7 +117,7 @@ module decode(
     always_comb begin
         //setting defaults
         is_i = 0; is_load = 0; is_lui = 0; is_auipc = 0; is_store = 0;
-        is_jal = 0; is_jalr = 0; is_branch = 0; is_r = 0;
+        is_jal = 0; is_jalr = 0; is_b = 0; is_r = 0;
         imm_sel = IMM_I; alu_op = ALU_ADD; a_sel = A_RS1; b_sel = B_IMM; wb_sel = WB_ALU;
         reg_write = 0; mem_write = 0;
         illegal = 0;
@@ -145,7 +145,7 @@ module decode(
                 is_jalr = 1; reg_write = 1; wb_sel = WB_PC4;// default a + b
             end
             BRANCH: begin
-                is_branch = 1; imm_sel = IMM_B; b_sel = B_RS2; //default a
+                is_b = 1; imm_sel = IMM_B; b_sel = B_RS2; //default a
             end
             R: begin
                 is_r = 1; alu_op = r_op; reg_write = 1; b_sel = B_RS2; //default a

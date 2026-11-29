@@ -29,6 +29,8 @@ module alu_mux(
 
     always_comb begin
         illegal = 0;
+        a = rs1_data;
+        b = rs2_data;
         case(a_sel)
             A_RS1: a = rs1_data;
             A_PC: a = pc;
@@ -42,5 +44,5 @@ module alu_mux(
             default: illegal = 1;
         endcase
     end
-
 endmodule
+
