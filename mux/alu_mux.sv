@@ -5,6 +5,7 @@ module alu_mux(
     input  logic [31:0] rs1_data,
     input  logic [31:0] rs2_data,
     input  logic [31:0] imm,
+    input  logic [31:0] old_pc,
     output logic [31:0] a,
     output logic [31:0] b,
     output logic illegal
@@ -18,6 +19,7 @@ module alu_mux(
         rs1_data - 32-bit wide data retrieved from register - possible a value
         rs2_data - 32-bit wide data retrieved from register - possible b value
         imm - 32-bit immediate determined by imm_gen
+        old_pc - previeous pc
     Outputs:
         a - 32-bit operand. this is the first operand the alu will take in
         b - 32-bit operand. this is the second operand the alu will take in
@@ -35,6 +37,7 @@ module alu_mux(
             A_RS1: a = rs1_data;
             A_PC: a = pc;
             A_ZERO: a = 0;
+            A_OLDPC: a = old_pc;
             default: illegal = 1;
         endcase
         case(b_sel)

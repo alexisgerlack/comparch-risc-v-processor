@@ -103,9 +103,10 @@ Outputs:
 
     //this always_ff block incraments our cycle to the next or to the beginning
     always_ff @(posedge clk) begin
-        if(reset)
+        if(reset) begin
             state <= S_FETCH_ADDR;
-        else begin
+            reset <= 1'b0;
+        end else begin
             state <= next_state;
         end
     end
@@ -123,7 +124,7 @@ Outputs:
         ir_write = 1'b0;
         mem_write = 1'b0;
         reg_write = 1'b0;
-        result_src = WB_ALU; //writeback alu result
+        wb_sel = WB_ALU; //writeback alu result
         a_sel = A_RS1;
         b_sel = B_IMM;
         alu_op_type = ALUOP_ADD;
@@ -229,6 +230,8 @@ Outputs:
                 case(funct3)
                     3'b000: branch_taken =  eq;   // BEQ
                     3'b001: branch_taken = !eq;   // BNE
+                    3'b010: branch_taken = 1'b0;
+                    3'b011: branch_taken = 1'b0;
                     3'b100: branch_taken =  lt;   // BLT
                     3'b101: branch_taken = !lt;   // BGE
                     3'b110: branch_taken =  ltu;  // BLTU

@@ -2,7 +2,7 @@ module next_pc_mux(
     input  logic [31:0] pc_four,
     input  logic [31:0] pc_jalr,
     input  logic [31:0] pc_branch,
-    input  logic [2:0] pc_sel,
+    input  logic [1:0] pc_sel,
     output logic [31:0] next_pc,
     output logic illegal
 );
@@ -11,7 +11,7 @@ module next_pc_mux(
     Inputs:
         NEXT_PC OPTIONS
         pc_four - 32-bit current pc plus four. determined by the alu in a previous cycle
-        pc_jalr - 32-bit pc if it is jalr
+        pc_jalr - 32-bit pc if it is jalr -- alu_out with 0th bit cleared
         pc_branch - 32 bit pc if a jump or branch was made.
         INSTRUCTION INPUTS
         pc_sel - 2 bit mux control.
