@@ -2,10 +2,9 @@ module next_pc_mux(
     input  logic [31:0] pc_four,
     input  logic [31:0] pc_jalr,
     input  logic [31:0] pc_branch,
-    input  logic [2:0] funct3,
-    input logic is_b, is_jal, is_jalr,
-    input logic eq, lt, ltu,
-    output logic [31:0] next_pc
+    input  logic [2:0] pc_sel,
+    output logic [31:0] next_pc,
+    output logic illegal
 );
     /*
     next_pc_mux assigns the next pc. it determines if it is a branch, jal, jalr, or other and then assigns the proper value to next_pc
@@ -15,47 +14,29 @@ module next_pc_mux(
         pc_jalr - 32-bit pc if it is jalr
         pc_branch - 32 bit pc if a jump or branch was made.
         INSTRUCTION INPUTS
-        funct3 - 3-bit funct3 retreieved from instruction in decode
-        is_b - single bit flag whether the instruction type is b
-        is_jal - single bit flag saying whether the instruction is jal
-        is_jalr - single bit flag saying whether the instruction is jalr
-        COMPARISON FLAGS
-        eq - whether the a and b operand are equal
-        lt - whether the signed a is less than the b operand
-        ltu - whether the unsigned a is less than the b operand
-    Output:
+        pc_sel - 2 bit mux control.
+    Outputs:
         next_pc - 32-bit program counter for next cycle
+        illegal - illegal flag. halts program
     */
-    logic is_branch;
 
-    //determining if the branch is true
-    always_comb begin
-        is_branch = 0;
-        case(funct3)
-            000: is_branch = eq; //beq
-            001: is_branch = !eq; //bne
-            100: is_branch = lt; //blt
-            101: is_branch = !lt; //bge
-            110: is_branch = ltu; //bltu
-            111: is_branch = !ltu; //bgeu
-            default: is_branch = 0;
-        endcase
-    end
+    //pc cases
+    localparam logic [1:0] PC4    = 2'd0;
+    localparam logic [1:0] PC_BR  = 2'd1;
+    localparam logic [1:0] PC_JALR = 2'd2;
+
 
     //assigning next_pc
     always_comb begin
-        if (is_branch && is_b) begin
-            //if it is a branch and the branch is true
-            next_pc = pc_branch;
-        end else if (is_jal) begin
-            //if it is jal
-            next_pc = pc_branch;
-        end else if (is_jalr) begin
-            //if it is jalr
-            next_pc = pc_jalr;
-        end else begin
-            //default to normal
-            next_pc = pc_four;
-        end
+        illegal = 1'b0;
+        case(pc_sel)
+            PC4: next_pc = pc_four;
+            PC_BR: next_pc = pc_branch;
+            PC_JALR: next_pc = pc_jalr;
+            default: begin
+                next_pc = pc_four;
+                illegal = 1'b1;
+            end
+        endcase
     end
 endmodule

@@ -25,7 +25,10 @@ module wb_mux(
             WB_ALU: wb = alu_result;
             WB_MEM: wb = mem_rd_data;
             WB_PC4: wb = pc_four;
-            default: illegal = 1;
+            default: begin
+            illegal = 1;
+            wb = alu_result;
+            end
         endcase
     end
 

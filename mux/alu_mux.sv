@@ -24,7 +24,7 @@ module alu_mux(
         illegal - boolean value determining whether a valid a_sel or b_sel was used
     */
     //states of a and b
-    localparam logic [1:0] A_RS1  = 2'd0, A_PC   = 2'd1, A_ZERO = 2'd2;
+    localparam logic [1:0] A_RS1  = 2'd0, A_PC   = 2'd1, A_ZERO = 2'd2, A_OLDPC = 2'd3;
     localparam logic [1:0] B_RS2  = 2'd0, B_IMM  = 2'd1, B_FOUR = 2'd2;
 
     always_comb begin
