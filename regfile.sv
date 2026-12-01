@@ -12,7 +12,7 @@ module regfile (
     logic [31:0] registers [0:31];
 
     int i;
-    
+
     // sets every register to 0 when fpga powers up
     initial begin
         for (i = 0; i < 32; i++) begin

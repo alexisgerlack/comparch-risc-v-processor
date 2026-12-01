@@ -25,25 +25,34 @@ module alu_mux(
         b - 32-bit operand. this is the second operand the alu will take in
         illegal - boolean value determining whether a valid a_sel or b_sel was used
     */
-    //states of a and b
-    localparam logic [1:0] A_RS1  = 2'd0, A_PC   = 2'd1, A_ZERO = 2'd2, A_OLDPC = 2'd3;
-    localparam logic [1:0] B_RS2  = 2'd0, B_IMM  = 2'd1, B_FOUR = 2'd2;
+    //a input cases
+    localparam logic [1:0] A_RS1   = 2'd0;
+    localparam logic [1:0] A_PC    = 2'd1;
+    localparam logic [1:0] A_ZERO  = 2'd2;
+    localparam logic [1:0] A_OLDPC = 2'd3;
+    //b input cases
+    localparam logic [1:0] B_RS2   = 2'd0;
+    localparam logic [1:0] B_IMM   = 2'd1;
+    localparam logic [1:0] B_FOUR  = 2'd2;
 
     always_comb begin
-        illegal = 0;
         a = rs1_data;
         b = rs2_data;
+        illegal = 0;
+
         case(a_sel)
-            A_RS1: a = rs1_data;
-            A_PC: a = pc;
-            A_ZERO: a = 0;
+            A_RS1:   a = rs1_data;
+            A_PC:    a = pc;
+            A_ZERO:  a = 0;
             A_OLDPC: a = old_pc;
+
             default: illegal = 1;
         endcase
         case(b_sel)
-            B_RS2: b = rs2_data;
-            B_IMM: b = imm;
-            B_FOUR: b = 32'd4;
+            B_RS2:   b = rs2_data;
+            B_IMM:   b = imm;
+            B_FOUR:  b = 32'd4;
+
             default: illegal = 1;
         endcase
     end
