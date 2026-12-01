@@ -7,7 +7,7 @@
 // - en=1: on the next rising clock edge, loads d.
 
 module register_en #(
-    parameter int WIDTH = 32,                  // how many bits wide this register is
+    parameter int   WIDTH            = 32,                  // how many bits wide this register is
     parameter logic [WIDTH-1:0] INIT = '0      // its power-up / initial value
 )(
     input  logic             clk,              // shared clock

@@ -2,22 +2,22 @@ module next_pc_mux(
     input  logic [31:0] pc_four,
     input  logic [31:0] pc_jalr,
     input  logic [31:0] pc_branch,
-    input  logic [2:0] pc_sel,
+    input  logic [1:0]  pc_sel,
     output logic [31:0] next_pc,
-    output logic illegal
+    output logic        illegal
 );
     /*
     next_pc_mux assigns the next pc. it determines if it is a branch, jal, jalr, or other and then assigns the proper value to next_pc
     Inputs:
         NEXT_PC OPTIONS
-        pc_four - 32-bit current pc plus four. determined by the alu in a previous cycle
-        pc_jalr - 32-bit pc if it is jalr
-        pc_branch - 32 bit pc if a jump or branch was made.
+        pc_four -   32-bit current pc plus four. determined by the alu in a previous cycle
+        pc_jalr -   32-bit pc if it is jalr -- alu_out with 0th bit cleared
+        pc_branch - 32-bit pc if a jump or branch was made.
         INSTRUCTION INPUTS
-        pc_sel - 2 bit mux control.
+        pc_sel -    2-bit mux control.
     Outputs:
-        next_pc - 32-bit program counter for next cycle
-        illegal - illegal flag. halts program
+        next_pc -   32-bit program counter for next cycle
+        illegal -   illegal flag. halts program
     */
 
     //pc cases
@@ -30,9 +30,10 @@ module next_pc_mux(
     always_comb begin
         illegal = 1'b0;
         case(pc_sel)
-            PC4: next_pc = pc_four;
-            PC_BR: next_pc = pc_branch;
+            PC4:     next_pc = pc_four;
+            PC_BR:   next_pc = pc_branch;
             PC_JALR: next_pc = pc_jalr;
+
             default: begin
                 next_pc = pc_four;
                 illegal = 1'b1;

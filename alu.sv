@@ -39,24 +39,24 @@ module alu(
     assign shamt = b[4:0]; //shift amount
 
     //comparison flags for branches to reuse logic
-    assign eq  = (a == b);
-    assign lt  = ($signed(a) < $signed(b));
-    assign ltu = (a < b);
+    assign eq    = (a == b);
+    assign lt    = ($signed(a) < $signed(b));
+    assign ltu   = (a < b);
 
     //main alu logic. this does all compuations for the processor
     always_comb begin
         case(alu_op)
-            ALU_ADD: result = a + b;
-            ALU_SUB: result = a - b;
-            ALU_SLL: result = a << shamt;
-            ALU_SLT: result =  {31'b0, lt};
+            ALU_ADD:  result = a + b;
+            ALU_SUB:  result = a - b;
+            ALU_SLL:  result = a << shamt;
+            ALU_SLT:  result = {31'b0, lt};
             ALU_SLTU: result = {31'b0, ltu};
-            ALU_XOR: result = a ^ b;
-            ALU_SRL: result = a >> shamt;
-            ALU_SRA: result = $signed(a) >>> shamt;
-            ALU_OR: result = a | b;
-            ALU_AND: result = a & b;
-            default: result = 32'b0;
+            ALU_XOR:  result = a ^ b;
+            ALU_SRL:  result = a >> shamt;
+            ALU_SRA:  result = $signed(a) >>> shamt;
+            ALU_OR:   result = a | b;
+            ALU_AND:  result = a & b;
+            default:  result = 32'b0;
         endcase
     end
 endmodule
