@@ -36,12 +36,12 @@ module alu(
 
     logic [4:0] shamt;
 
-    assign shamt = b[4:0]; //shift amount
+    assign shamt            = b[4:0]; //shift amount
 
     //comparison flags for branches to reuse logic
-    assign eq    = (a == b);
-    assign lt    = ($signed(a) < $signed(b));
-    assign ltu   = (a < b);
+    assign eq               = (a == b);
+    assign lt               = ($signed(a) < $signed(b));
+    assign ltu              = (a < b);
 
     //main alu logic. this does all compuations for the processor
     always_comb begin

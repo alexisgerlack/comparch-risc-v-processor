@@ -36,22 +36,22 @@ module alu_mux(
     localparam logic [1:0] B_FOUR  = 2'd2;
 
     always_comb begin
-        a = rs1_data;
-        b = rs2_data;
-        illegal = 0;
+        a                    = rs1_data;
+        b                    = rs2_data;
+        illegal              = 0;
 
         case(a_sel)
-            A_RS1:   a = rs1_data;
-            A_PC:    a = pc;
-            A_ZERO:  a = 0;
-            A_OLDPC: a = old_pc;
+            A_RS1:   a       = rs1_data;
+            A_PC:    a       = pc;
+            A_ZERO:  a       = 0;
+            A_OLDPC: a       = old_pc;
 
             default: illegal = 1;
         endcase
         case(b_sel)
-            B_RS2:   b = rs2_data;
-            B_IMM:   b = imm;
-            B_FOUR:  b = 32'd4;
+            B_RS2:   b       = rs2_data;
+            B_IMM:   b       = imm;
+            B_FOUR:  b       = 32'd4;
 
             default: illegal = 1;
         endcase
