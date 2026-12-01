@@ -17,7 +17,9 @@ module wb_mux(
         wb - 32-bit value to be returned to register
         illegal - boolean illegal flag
     */
-    localparam logic [1:0] WB_ALU = 2'd0, WB_MEM = 2'd1, WB_PC4 = 2'd2;
+    localparam logic [1:0] WB_ALU = 2'd0;
+    localparam logic [1:0] WB_MEM = 2'd1;
+    localparam logic [1:0] WB_PC4 = 2'd2;
 
     always_comb begin
         illegal = 0;

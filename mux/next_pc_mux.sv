@@ -21,8 +21,8 @@ module next_pc_mux(
     */
 
     //pc cases
-    localparam logic [1:0] PC4    = 2'd0;
-    localparam logic [1:0] PC_BR  = 2'd1;
+    localparam logic [1:0] PC4     = 2'd0;
+    localparam logic [1:0] PC_BR   = 2'd1;
     localparam logic [1:0] PC_JALR = 2'd2;
 
 
@@ -30,13 +30,13 @@ module next_pc_mux(
     always_comb begin
         illegal = 1'b0;
         case(pc_sel)
-            PC4:     next_pc = pc_four;
-            PC_BR:   next_pc = pc_branch;
-            PC_JALR: next_pc = pc_jalr;
+            PC4:     next_pc       = pc_four;
+            PC_BR:   next_pc       = pc_branch;
+            PC_JALR: next_pc       = pc_jalr;
 
             default: begin
-                next_pc = pc_four;
-                illegal = 1'b1;
+                next_pc            = pc_four;
+                illegal            = 1'b1;
             end
         endcase
     end
