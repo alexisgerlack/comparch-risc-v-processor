@@ -296,7 +296,7 @@ module top (
         .pc_four    (pc4),
         .pc_jalr    (pc_jalr),
         .pc_branch  (alu_out),
-        .pc_sel     ({1'b0, pc_sel}),
+        .pc_sel     (pc_sel),
         .next_pc    (next_pc),
         .illegal    (next_pc_illegal)
     );
@@ -304,6 +304,7 @@ module top (
 
 // Instantiates the pre-built mux/wb_mux.sv module -- picks regfile's
 // write_data from {alu_out, data, pc4} per wb_sel; no mux logic here.
+    logic wb_mux_illegal; // wb_sel didn't match WB_ALU/WB_MEM/WB_PC4
 
     wb_mux wb_mux_inst (
         .wb_sel       (wb_sel),
@@ -314,5 +315,11 @@ module top (
         .illegal      (wb_mux_illegal)
     );
 
+    // ------------------------------------------------------------------
+    // Illegal-instruction aggregation, fed back into the controller so
+    // S_DECODE can route to S_HALT.
+    // ------------------------------------------------------------------
+    assign instruction_illegal = imm_sel_illegal | alu_mux_illegal | alu_decoder_illegal
+                                | next_pc_illegal | wb_mux_illegal;
 
 endmodule

@@ -105,7 +105,6 @@ Outputs:
     always_ff @(posedge clk) begin
         if(reset) begin
             state <= S_FETCH_ADDR;
-            reset <= 1'b0;
         end else begin
             state <= next_state;
         end
