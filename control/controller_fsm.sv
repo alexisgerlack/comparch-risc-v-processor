@@ -184,7 +184,7 @@ Outputs:
                 a_sel       = A_RS1;
                 b_sel       = B_IMM;
                 alu_op_type = ALUOP_ADD;
-                next_state  = (opcode == LOAD) ? S_MEM_READ : S_MEM_STORE;
+                next_state  = state_t'((opcode == LOAD) ? S_MEM_READ : S_MEM_STORE);
             end
             S_MEM_READ: begin
                 next_state  = S_MEM_CAPTURE;

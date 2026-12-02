@@ -17,8 +17,8 @@ module imm_gen(
     localparam logic [2:0] IMM_B = 3'd2;
     localparam logic [2:0] IMM_U = 3'd3;
     localparam logic [2:0] IMM_J = 3'd4;
-
-    always_comb begin
+    //here we are using an always * instead of an always ff to avoid warnings and have a clear log
+    always @(*) begin
         case(imm_struct)
             IMM_I:imm = {{20{instruction[31]}},  instruction[31:20]};
             IMM_S:imm = {{20{instruction[31]}},  instruction[31:25], instruction[11:7]};

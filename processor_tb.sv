@@ -1,7 +1,7 @@
 `timescale 10ns/10ns
 `include "top.sv"
 
-module proj1_tb;
+module processor_tb;
 
     logic clk = 0;
     logic LED, RGB_R, RGB_G, RGB_B;
@@ -16,8 +16,8 @@ module proj1_tb;
     );
 
     initial begin
-        $dumpfile("mp4.vcd");
-        $dumpvars(0, mp4_tb);
+        $dumpfile("processor.vcd");
+        $dumpvars(0, processor_tb);
         #100000
         $finish;
     end
