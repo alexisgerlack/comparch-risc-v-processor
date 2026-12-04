@@ -10,9 +10,9 @@ module alu(
     /*
     the alu module does the compuation needed as the instruction dictates.
     Inputs:
-        a - 32-bit number retrieved from memory. This is the first operand
-        b - 32-bit number retrieved from memory. This is the second operand
-        alu_op - 4-bit number determined by decode telling what operation we are using.
+        a - 32-bit number determined by the alu_mux. This is the first operand
+        b - 32-bit number determined by the alu_mux. This is the second operand
+        alu_op - 4-bit number determined by decode telling what operation we are using. this is determined by the alu_decoder
     Outputs:
         result - 32-bit number signifying the result of the operation
         eq - single bit flag telling us whether a == b

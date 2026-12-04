@@ -17,8 +17,8 @@ module processor_tb;
 
     initial begin
         $dumpfile("processor.vcd");
-        $dumpvars(0, processor_tb);
-        #100000
+        $dumpvars(1, processor_tb.LED, processor_tb.RGB_R, processor_tb.RGB_G, processor_tb.RGB_B);
+        #600_000_000
         $finish;
     end
 

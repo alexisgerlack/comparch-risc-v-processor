@@ -23,7 +23,8 @@ module controller_fsm(
     output logic       halted
 );
 /*
-contoller does
+controller_fsm tells the dataflow which registers to enable and updates the control signals. 
+It does this by changing between the states. It always starts with S_FETCH_ADDR It is connected to the dataflow through top
 Inputs:
     clk - clock
     reset - reset fsm

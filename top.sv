@@ -65,6 +65,40 @@ module top (
     logic        ir_en;          // one-cycle pulse (= controller_fsm.ir_write) that loads imem_data_out into instruction
     logic [31:0] imem_data_out;  // raw word memory returns for whatever address imem_address was driven to last cycle
 
+    // Instruction field slices -- plain wires, no module needed.
+    logic [6:0] opcode;
+    logic [2:0] funct3;
+    logic       funct7;
+    logic [4:0] rs1_addr, rs2_addr, rd_addr;
+
+    // Immediate select + generation
+    logic [2:0]  imm_sel;         // which immediate encoding (I/S/B/U/J) this opcode uses
+    logic [31:0] imm;             // the sign/zero-extended 32-bit immediate, decoded per imm_sel
+    logic        imm_sel_illegal; // opcode didn't match any known format
+
+    // Register file
+    logic [31:0] read_data1, read_data2; // rs1's / rs2's current value, combinational (no clock needed to read)
+    logic [31:0] write_data;
+
+    logic [31:0] old_pc;  // this instruction's pc, captured before fetch advances it to pc+4 (branch/JAL/AUIPC base)
+    logic [31:0] pc4;     // pc+4: the default next pc, and the JAL/JALR link value written back to rd
+    logic [31:0] alu_out; // the shared ALU's result, latched at whichever state needs it kept around
+    logic [31:0] data;    // the word memory returned for a load, latched once the registered read is valid
+
+    //ALU
+    logic [31:0] alu_a, alu_b;   // operands alu_mux selected this cycle, per a_sel/b_sel
+    logic [31:0] alu_result;     // live ALU output -- only meaningful the one cycle it's latched into pc4/alu_out
+    logic        eq, lt, ltu;    // a==b, signed a<b, unsigned a<b -- reused directly by controller_fsm for branches
+    logic [3:0]  alu_op;         // which operation alu.sv performs, decoded by alu_decoder from alu_op_type/funct3/funct7
+    logic        alu_mux_illegal, alu_decoder_illegal; // invalid a_sel/b_sel, or unrecognized funct3 for R/I-type
+
+    logic [31:0] dmem_data_out; // data memory's registered read result; valid one cycle after dmem_address changes
+
+    logic [31:0] pc_jalr;        // alu_out with bit 0 forced to 0, per the JALR spec
+    logic        next_pc_illegal; // pc_sel didn't match PC4/PC_BR/PC_JALR
+
+    logic wb_mux_illegal; // wb_sel didn't match WB_ALU/WB_MEM/WB_PC4
+
     fetch fetch_inst (
         .clk            (clk),
         .next_pc        (next_pc),
@@ -76,23 +110,12 @@ module top (
         .instruction    (instruction)
     );
 
-    // Instruction field slices -- plain wires, no module needed.
-    logic [6:0] opcode;
-    logic [2:0] funct3;
-    logic       funct7;
-    logic [4:0] rs1_addr, rs2_addr, rd_addr;
-
     assign opcode    = instruction[6:0];
     assign funct3    = instruction[14:12];
     assign funct7    = instruction[30];
     assign rs1_addr  = instruction[19:15];
     assign rs2_addr  = instruction[24:20];
     assign rd_addr   = instruction[11:7];
-
-// Immediate select + generation
-    logic [2:0]  imm_sel;         // which immediate encoding (I/S/B/U/J) this opcode uses
-    logic [31:0] imm;             // the sign/zero-extended 32-bit immediate, decoded per imm_sel
-    logic        imm_sel_illegal; // opcode didn't match any known format
 
     instruction_decoder instruction_decoder_inst (
         .opcode  (opcode),
@@ -105,23 +128,6 @@ module top (
         .imm_struct  (imm_sel),
         .imm         (imm)
     );
-
-    // Controller FSM -- drives every mux-select/enable in the datapath
-    logic       pc_write;      // real PC write-enable: pc_update | (branch & branch_taken), computed inside the FSM
-    logic       pc_update;     // FSM's per-state intent to change pc (fetch commit, JAL, JALR)
-    logic       branch;        // high while in S_BRANCH, so pc_write can factor in branch_taken
-    logic       branch_taken;  // this cycle's branch condition result (BEQ/BNE/BLT/BGE/BLTU/BGEU)
-    logic [1:0] pc_sel;        // next_pc_mux select: PC4 / PC_BR / PC_JALR
-    logic       ir_write;      // one-cycle pulse -> fetch.ir_en, latches the fetched instruction
-    logic       mem_write;     // pulses during S_MEM_STORE, data memory's write-enable
-    logic       reg_write;     // pulses during a writeback state, regfile's write-enable
-    logic [1:0] wb_sel;        // wb_mux select: WB_ALU / WB_MEM / WB_PC4
-    logic [1:0] a_sel;         // alu_mux select for operand a: A_RS1 / A_PC / A_ZERO / A_OLDPC
-    logic [1:0] b_sel;         // alu_mux select for operand b: B_RS2 / B_IMM / B_FOUR
-    logic [1:0] alu_op_type;   // alu_decoder select: force ADD / force SUB / decode as R-type / decode as I-type
-    logic       old_pc_we, pc4_we, alu_out_we, data_we; // one-cycle enables for the four register_en instances below
-    logic       halted;        // latched high once S_HALT is reached (illegal instruction); not consumed further yet
-    logic       instruction_illegal; // fed back into controller_fsm; OR of every submodule's own illegal flag below
 
     // NOTE: memory.sv's `reset` output is hardwired to 1'b1 (see
     // memory.sv:427) -- it is not a usable reset pulse. Wiring it in here
@@ -158,11 +164,7 @@ module top (
     );
 
     assign pc_en = pc_write;
-    assign ir_en = ir_write;
-
- // Register file
-    logic [31:0] read_data1, read_data2; // rs1's / rs2's current value, combinational (no clock needed to read)
-    logic [31:0] write_data;             // value wb_mux selects to commit into rd when reg_write pulses
+    assign ir_en = ir_write;             // value wb_mux selects to commit into rd when reg_write pulses
 
     regfile regfile_inst (
         .clk         (clk),
@@ -181,10 +183,6 @@ module top (
     // next PC), the shared ALU's latched result, and the latched load
     // value. Each is a generic register_en instance gated by the FSM.
     // ------------------------------------------------------------------
-    logic [31:0] old_pc;  // this instruction's pc, captured before fetch advances it to pc+4 (branch/JAL/AUIPC base)
-    logic [31:0] pc4;     // pc+4: the default next pc, and the JAL/JALR link value written back to rd
-    logic [31:0] alu_out; // the shared ALU's result, latched at whichever state needs it kept around
-    logic [31:0] data;    // the word memory returned for a load, latched once the registered read is valid
 
     register_en #(.WIDTH(32)) old_pc_reg (
         .clk (clk),
@@ -213,14 +211,6 @@ module top (
         .d   (dmem_data_out),
         .q   (data)
     );
-
-
-//ALU
-    logic [31:0] alu_a, alu_b;   // operands alu_mux selected this cycle, per a_sel/b_sel
-    logic [31:0] alu_result;     // live ALU output -- only meaningful the one cycle it's latched into pc4/alu_out
-    logic        eq, lt, ltu;    // a==b, signed a<b, unsigned a<b -- reused directly by controller_fsm for branches
-    logic [3:0]  alu_op;         // which operation alu.sv performs, decoded by alu_decoder from alu_op_type/funct3/funct7
-    logic        alu_mux_illegal, alu_decoder_illegal; // invalid a_sel/b_sel, or unrecognized funct3 for R/I-type
 
     alu_mux alu_mux_inst (
         .a_sel     (a_sel),
@@ -261,7 +251,6 @@ module top (
     // store actually reaches the memory, the shared ALU has moved on to
     // computing something else for a later state.
     // ------------------------------------------------------------------
-    logic [31:0] dmem_data_out; // data memory's registered read result; valid one cycle after dmem_address changes
 
     memory memory_inst (
         .clk            (clk),
@@ -287,8 +276,6 @@ module top (
     // target and JAL target, since only one of S_BRANCH/S_JAL is ever
     // active when it's read.
     // ------------------------------------------------------------------
-    logic [31:0] pc_jalr;        // alu_out with bit 0 forced to 0, per the JALR spec
-    logic        next_pc_illegal; // pc_sel didn't match PC4/PC_BR/PC_JALR
 
     assign pc_jalr = {alu_out[31:1], 1'b0};
 
@@ -304,7 +291,6 @@ module top (
 
 // Instantiates the pre-built mux/wb_mux.sv module -- picks regfile's
 // write_data from {alu_out, data, pc4} per wb_sel; no mux logic here.
-    logic wb_mux_illegal; // wb_sel didn't match WB_ALU/WB_MEM/WB_PC4
 
     wb_mux wb_mux_inst (
         .wb_sel       (wb_sel),

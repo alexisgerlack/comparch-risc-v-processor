@@ -5,8 +5,7 @@ module alu_decoder(
     output logic [3:0] alu_op,
     output logic       illegal
     /*
-    decode is a stateless module. It takes an instruction and outputs all neccessary information to perform the function instructed.
-    After computing this we should not need to access the instruction again
+    alu_decoder is a stateless module. It takes instruction data and outputs operation to be performed by the alu.
     Input:
         alu_op_type - 2-digit operation info. this tells us whether to force add or subtract or to continue decoding R or I
         funct3 - 3-digit info on operation
