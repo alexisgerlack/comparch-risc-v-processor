@@ -315,11 +315,7 @@ module top (
         .illegal      (wb_mux_illegal)
     );
 
-    // ------------------------------------------------------------------
-    // Illegal-instruction aggregation, fed back into the controller so
-    // S_DECODE can route to S_HALT.
-    // ------------------------------------------------------------------
-    assign instruction_illegal = imm_sel_illegal | alu_mux_illegal | alu_decoder_illegal
-                                | next_pc_illegal | wb_mux_illegal;
+    // Catches opcodes outside our supported instruction set.
+    assign instruction_illegal = imm_sel_illegal;
 
 endmodule
