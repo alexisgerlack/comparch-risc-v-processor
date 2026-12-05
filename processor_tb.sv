@@ -4,7 +4,9 @@
 module processor_tb;
 
     logic clk = 0;
-    logic LED, RGB_R, RGB_G, RGB_B;
+    logic LED, RGB_R, RGB_G, RGB_B, mem_write_out;
+    logic [4:0] state;
+    logic [31:0] pc_out, instr_out;
 
 
     top u0 (
@@ -12,13 +14,17 @@ module processor_tb;
         .LED            (LED),
         .RGB_R          (RGB_R),
         .RGB_G          (RGB_G),
-        .RGB_B          (RGB_B)
+        .RGB_B          (RGB_B),
+        .state          (state),
+        .mem_write_out (mem_write_out),
+        .pc_out (pc_out),
+        .instr_out (instr_out)
     );
 
     initial begin
         $dumpfile("processor.vcd");
-        $dumpvars(1, processor_tb.LED, processor_tb.RGB_R, processor_tb.RGB_G, processor_tb.RGB_B);
-        #600_000_000
+        $dumpvars(0, processor_tb);
+        #1_000_000
         $finish;
     end
 
@@ -28,4 +34,3 @@ module processor_tb;
     end
 
 endmodule
-

@@ -1,3 +1,4 @@
+`default_nettype none
 `include "memory.sv"
 `include "fetch.sv"
 `include "regfile.sv"
@@ -53,9 +54,12 @@ module top (
     output logic LED,
     output logic RGB_R,
     output logic RGB_G,
-    output logic RGB_B
+    output logic RGB_B,
+    output logic [4:0] state,
+    output logic mem_write_out,
+    output logic [31:0] pc_out,
+    output logic [31:0] instr_out
 );
-
 // Fetch: PC + IR registers
     logic [31:0] pc;             // current instruction's address; held steady by fetch.sv until pc_en pulses
     logic [31:0] imem_address;   // == pc; the address actually driven into memory's instruction port
@@ -64,6 +68,13 @@ module top (
     logic        pc_en;          // one-cycle pulse (= controller_fsm.pc_write) that loads next_pc into pc
     logic        ir_en;          // one-cycle pulse (= controller_fsm.ir_write) that loads imem_data_out into instruction
     logic [31:0] imem_data_out;  // raw word memory returns for whatever address imem_address was driven to last cycle
+
+    //control signals
+    logic        pc_write, pc_update, branch, branch_taken;
+    logic        ir_write, mem_write, reg_write, halted;
+    logic        old_pc_we, pc4_we, alu_out_we, data_we;
+    logic        instruction_illegal;
+    logic [1:0]  pc_sel, wb_sel, a_sel, b_sel, alu_op_type;
 
     // Instruction field slices -- plain wires, no module needed.
     logic [6:0] opcode;
@@ -160,7 +171,8 @@ module top (
         .pc4_we               (pc4_we),
         .alu_out_we           (alu_out_we),
         .data_we              (data_we),
-        .halted               (halted)
+        .halted               (halted),
+        .out_state                (state)
     );
 
     assign pc_en = pc_write;
@@ -252,7 +264,9 @@ module top (
     // computing something else for a later state.
     // ------------------------------------------------------------------
 
-    memory memory_inst (
+    memory #(
+        .IMEM_INIT_FILE_PREFIX("memory/rv32i_test")
+    )memory_inst(
         .clk            (clk),
         .funct3         (funct3),
         .dmem_wren      (mem_write),
@@ -303,5 +317,8 @@ module top (
 
     // Catches opcodes outside our supported instruction set.
     assign instruction_illegal = imm_sel_illegal;
+    assign mem_write_out = mem_write;
+    assign instr_out = instruction;
+    assign pc_out = pc;
 
 endmodule

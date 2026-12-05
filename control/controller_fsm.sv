@@ -20,7 +20,8 @@ module controller_fsm(
     output logic       pc4_we,
     output logic       alu_out_we,
     output logic       data_we,
-    output logic       halted
+    output logic       halted,
+    output logic [4:0] out_state
 );
 /*
 controller_fsm tells the dataflow which registers to enable and updates the control signals. 
@@ -100,7 +101,8 @@ Outputs:
         S_LUI, S_AUIPC, S_HALT
     } state_t;
 
-    state_t state, next_state;
+    state_t state = S_FETCH_ADDR;
+    state_t next_state;
 
     //this always_ff block incraments our cycle to the next or to the beginning
     always_ff @(posedge clk) begin
@@ -115,6 +117,7 @@ Outputs:
     always_comb begin
         //setting defaults
         next_state = state;
+        out_state = state;
 
         pc_write           = 1'b0;
         pc_update          = 1'b0;

@@ -235,7 +235,8 @@ module memory #(
         end
     end
 
-    assign dmem_dout = is_dmem ? { dmem_data_out3, dmem_data_out2, dmem_data_out1, dmem_data_out0 } : dmem_data_value;
+    assign dmem_dout = is_dmem ? { 
+        dmem_data_out3, dmem_data_out2, dmem_data_out1, dmem_data_out0 } : dmem_data_value;
 
     assign dmem_dout10 = dmem_dout[15:0];
     assign dmem_dout32 = dmem_dout[31:16];
@@ -256,7 +257,7 @@ module memory #(
             dmem_data_out = dmem_dout;
         end
         else if (dmem_halfword && !dmem_unsigned) begin //if its a signed half word
-            dmem_data_out = dmem_address1 ? { {16{sign_bit3}}, dmem_dout32 } : { {16{sign_bit1}}, dmem_dout10 };
+            dmem_data_out=dmem_address1?{{16{sign_bit3}},dmem_dout32}:{{16{sign_bit1}},dmem_dout10};
         end
         else if (dmem_halfword && dmem_unsigned) begin//if its an unsigned half-word
             dmem_data_out = dmem_address1 ? { 16'd0, dmem_dout32 } : { 16'd0, dmem_dout10 };
@@ -293,7 +294,7 @@ module memory #(
 
     // Handle word, half word, and byte writes to data memory
     always_comb begin
-        if (dmem_write_word) begin//write the word back to memory 
+        if (dmem_write_word) begin//write the word back to memory
             dmem_wren0 = dmem_write_enable;
             dmem_wren1 = dmem_write_enable;
             dmem_wren2 = dmem_write_enable;
