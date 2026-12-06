@@ -23,7 +23,7 @@ module processor_tb;
 
     initial begin
         $dumpfile("processor.vcd");
-        $dumpvars(0, processor_tb);
+        $dumpvars(1, processor_tb);
         #1_000_000
         $finish;
     end

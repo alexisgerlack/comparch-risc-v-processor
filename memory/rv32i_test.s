@@ -1,44 +1,103 @@
-    lui x1, 0xFEDCC         # pc = 0x00, x1 = 0xFEDCC000
-    addi x1, x1, 0xA98      # pc = 0x04, x1 = 0xFEDCBA98
-    srli x2, x1, 4          # pc = 0x08, x2 = 0x0FEDCBA9
-    srai x3, x1, 4          # pc = 0x0C, x3 = 0xFFEDCBA9
-    xori x4, x3, -1         # pc = 0x10, x4 = 0x00123456
-    addi x5, x0, 2          # pc = 0x14, x5 = 0x00000002
-    add x6, x5, x4          # pc = 0x18, x6 = 0x00123458
-    sub x7, x6, x4          # pc = 0x1C, x7 = 0x00000002
-    sll x8, x4, x5          # pc = 0x20, x8 = 0x0048D158
-    ori x9, x8, 7           # pc = 0x24, x9 = 0x0048D15F
-    auipc x10, 0x12345      # pc = 0x28, x10 = 0x12345028
-    slt x11, x3, x4         # pc = 0x2C, x11 = 0x00000001
-    sltu x12, x3, x4        # pc = 0x30, x12 = 0x00000000
-    jal x13, 0x28           # pc = 0x34, x13 = 0x00000038
-    addi x15, x0, 10        # pc = 0x38, x15 = 0x0000000A
-    beq x15, x0, 12         # pc = 0x3C
-    addi x15, x15, -1       # pc = 0x40
-    jal x16, -8             # pc = 0x44, x16 = 0x00000048
-    bltu x3, x4, 8          # pc = 0x48
-    blt x3, x4, 20          # pc = 0x4C
-                            # pc = 0x50
-                            # pc = 0x54
-                            # pc = 0x58
-    jalr x14, 0(x13)        # pc = 0x5C, x14 = 0x00000060
-    addi x17, x0, 0xC0      # pc = 0x60, x17 = 0x000000C0
-    sb x17, -4(x0)          # pc = 0x64
-    sb x17, -3(x0)          # pc = 0x68
-    sb x17, -2(x0)          # pc = 0x6C
-    sb x17, -1(x0)          # pc = 0x70
-    lw x18, -4(x0)          # pc = 0x70, x18 = 0xC0C0C0C0
-    lw x19, -12(x0)         # pc = 0x74, x19 = micros
-    lh x20, -4(x0)          # pc = 0x78, x20 = 0xFFFFC0C0
-    lhu x21, -4(x0)         # pc = 0x7C, x21 = 0x0000C0C0
-    lb x22, -4(x0)          # pc = 0x80, x22 = 0xFFFFFFC0
-    lbu x23, -4(x0)         # pc = 0x84, x23 = 0x000000C0
+# Color-cycling RGB LED demo for the memory-mapped LED/RGB PWM peripheral
+# (memory.sv, address 0xFFFFFFFC / -4(x0)). Ports hsv.sv's 6-sector hue
+# wheel into software: one channel held at max, one held at 0, and the
+# third ramped, rotating which channel does what every time the ramping
+# channel hits its boundary (0 or 255).
+#
+# FADE RATE: one channel step happens every FADE_MS milliseconds, so a
+# full six-sector wheel takes 6 * 255 * FADE_MS ms. FADE_MS is the literal
+# in the `addi x13, x0, 3` below -- change that one number to retune:
+#   1 -> 1.53 s per wheel (fastest, original)
+#   3 -> 4.6 s  per wheel (current: a smooth, readable fade)
+#   8 -> 12.2 s per wheel (slow drift)
+#
+# Registers: x1=r x2=g x3=b x4=sector(0-5) x5=last-seen millis snapshot
+#            x6,x7=scratch  x8,x9=scratch for packing the store word
+#            x12=millis-tick counter  x13=FADE_MS reload value
+#
+# NOTE: memory.sv actually reads memory/rv32i_test{0,1,2,3}.txt (one
+# byte-plane of each instruction word per file), not this file -- this
+# is just documentation. Those four files were generated from this
+# source with memory/assemble.py, a minimal RV32I assembler covering
+# only the instructions this processor's controller_fsm/alu_decoder
+# support. If you edit this file, regenerate the four .txt files with:
+#   python3 memory/assemble.py memory/rv32i_test.s memory/rv32i_test
+# or the hardware/simulation won't see your change.
 
+    addi x1, x0, 255  # r = 255 (start red)
+    addi x2, x0, 0  # g = 0
+    addi x3, x0, 0  # b = 0
+    addi x4, x0, 0         # sector = 0
+    addi x12, x0, 0        # tick counter = 0
+    lw   x5, -8(x0)        # x5 = millis snapshot
 
+main_loop:
+    lw   x6, -8(x0)        # x6 = current millis
+    beq  x6, x5, main_loop # spin until millis ticks forward
+    addi x5, x6, 0         # snapshot the new millis
 
+    # Fade-rate divider: only advance a channel every FADE_MS ticks, so the
+    # ramp is slow enough to read as a fade rather than a 1.5 s blur.
+    addi x12, x12, 1       # count this millisecond
+    addi x13, x0, 3        # <-- FADE_MS: ms per channel step
+    bne  x12, x13, main_loop
+    addi x12, x0, 0        # reached FADE_MS: reset and do one step
 
+    beq  x4, x0, sector0
+    addi x7, x0, 1
+    beq  x4, x7, sector1
+    addi x7, x0, 2
+    beq  x4, x7, sector2
+    addi x7, x0, 3
+    beq  x4, x7, sector3
+    addi x7, x0, 4
+    beq  x4, x7, sector4
+    jal  x0, sector5
 
+sector0:                    # g up to 255, then -> sector1
+    addi x2, x2, 1
+    addi x7, x0, 255
+    bne  x2, x7, store_color
+    addi x4, x0, 1
+    jal  x0, store_color
 
+sector1:                    # r down to 0, then -> sector2
+    addi x1, x1, -1
+    bne  x1, x0, store_color
+    addi x4, x0, 2
+    jal  x0, store_color
 
+sector2:                    # b up to 255, then -> sector3
+    addi x3, x3, 1
+    addi x7, x0, 255
+    bne  x3, x7, store_color
+    addi x4, x0, 3
+    jal  x0, store_color
 
+sector3:                    # g down to 0, then -> sector4
+    addi x2, x2, -1
+    bne  x2, x0, store_color
+    addi x4, x0, 4
+    jal  x0, store_color
 
+sector4:                    # r up to 255, then -> sector5
+    addi x1, x1, 1
+    addi x7, x0, 255
+    bne  x1, x7, store_color
+    addi x4, x0, 5
+    jal  x0, store_color
+
+sector5:                    # b down to 0, then -> sector0
+    addi x3, x3, -1
+    bne  x3, x0, store_color
+    addi x4, x0, 0
+
+store_color:
+    slli x8, x1, 16  # x8 = r << 16
+    slli x9, x2, 8  # x9 = g << 8
+    or   x8, x8, x9
+    or   x8, x8, x3  # x8 |= b
+    lui  x9, 0xFF000  # x9 = 0xFF000000 (user LED always full on)
+    or   x8, x8, x9
+    sw   x8, -4(x0)  # write LED/RGB peripheral word
+    jal  x0, main_loop

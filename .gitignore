@@ -1,0 +1,9 @@
+*.json
+*.asc
+*.bin
+*.blif
+
+# Build / simulation artifacts
+*_build.log
+*.vcd
+/processor

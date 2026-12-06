@@ -45,11 +45,19 @@
 //
 // Ports:
 //   clk   - shared clock for every clocked element in the design
-//   LED   - active-high PWM output for the user LED (memory.sv peripheral)
-//   RGB_R - active-high PWM output for the red channel of the RGB LED
-//   RGB_G - active-high PWM output for the green channel of the RGB LED
-//   RGB_B - active-high PWM output for the blue channel of the RGB LED
-module top (
+//   LED   - active-LOW pin drive for the user LED (iceBlinkPico wires the
+//           LEDs to 3V3, so a pin must be pulled low to light one). The
+//           memory.sv peripheral emits active-high PWM, so each channel is
+//           inverted on the way out; see the assigns at the bottom.
+//   RGB_R - active-low pin drive for the red channel of the RGB LED
+//   RGB_G - active-low pin drive for the green channel of the RGB LED
+//   RGB_B - active-low pin drive for the blue channel of the RGB LED
+module top #(
+    // Which assembled program to load into instruction memory. Overridable so
+    // a diagnostic bitstream (see diag_top.sv) can boot a different program
+    // without touching the real build.
+    parameter IMEM_INIT_FILE_PREFIX = "memory/rv32i_test"
+)(
     input  logic clk,
     output logic LED,
     output logic RGB_R,
@@ -105,13 +113,41 @@ module top (
 
     logic [31:0] dmem_data_out; // data memory's registered read result; valid one cycle after dmem_address changes
 
+    // Raw active-high PWM straight out of memory.sv's peripheral, before the
+    // active-low inversion that the board's LED wiring requires.
+    logic pwm_led, pwm_red, pwm_green, pwm_blue;
+
     logic [31:0] pc_jalr;        // alu_out with bit 0 forced to 0, per the JALR spec
     logic        next_pc_illegal; // pc_sel didn't match PC4/PC_BR/PC_JALR
 
     logic wb_mux_illegal; // wb_sel didn't match WB_ALU/WB_MEM/WB_PC4
 
+    // ------------------------------------------------------------------
+    // Power-on reset.
+    //
+    // This is the one piece of state in the design that is allowed to rely
+    // on iCE40's power-up behaviour, because it relies on the behaviour the
+    // hardware actually has: every logic-cell FF comes out of configuration
+    // holding 0. So por_count starts at 0, counts up, and sticks at its max;
+    // rst is high for the first 15 clocks after configuration and low
+    // forever after. That gives every register_en a real, synthesizable
+    // chance to load its INIT -- which matters for the PC (0x1000), whose
+    // declaration-time init is dropped by synth_ice40.
+    // ------------------------------------------------------------------
+    logic [3:0] por_count = 4'd0;
+    logic       rst;
+
+    always_ff @(posedge clk) begin
+        if (por_count != 4'hF) begin
+            por_count <= por_count + 4'd1;
+        end
+    end
+
+    assign rst = (por_count != 4'hF);
+
     fetch fetch_inst (
         .clk            (clk),
+        .rst            (rst),
         .next_pc        (next_pc),
         .pc_en          (pc_en),
         .imem_data_out  (imem_data_out),
@@ -141,14 +177,14 @@ module top (
     );
 
     // NOTE: memory.sv's `reset` output is hardwired to 1'b1 (see
-    // memory.sv:427) -- it is not a usable reset pulse. Wiring it in here
-    // would hold the FSM in S_FETCH_ADDR forever. Until that's fixed
-    // upstream, this just relies on the FSM's state register powering up
-    // at its 0th enum value (S_FETCH_ADDR) like every other register in
-    // this design (see register_en's INIT parameter).
+    // memory.sv:427) -- it is not a usable reset pulse, so it stays
+    // unconnected. The FSM instead gets the local power-on reset above,
+    // which parks it in S_FETCH_ADDR for the first 15 clocks and then
+    // releases, so it starts its first fetch from the same edge the PC
+    // becomes 0x1000.
     controller_fsm controller_fsm_inst (
         .clk                  (clk),
-        .reset                (1'b0),
+        .reset                (rst),
         .opcode               (opcode),
         .funct3               (funct3),
         .instruction_illegal  (instruction_illegal),
@@ -198,6 +234,7 @@ module top (
 
     register_en #(.WIDTH(32)) old_pc_reg (
         .clk (clk),
+        .rst (rst),
         .en  (old_pc_we),
         .d   (pc),
         .q   (old_pc)
@@ -205,6 +242,7 @@ module top (
 
     register_en #(.WIDTH(32)) pc4_reg (
         .clk (clk),
+        .rst (rst),
         .en  (pc4_we),
         .d   (alu_result),
         .q   (pc4)
@@ -212,6 +250,7 @@ module top (
 
     register_en #(.WIDTH(32)) alu_out_reg (
         .clk (clk),
+        .rst (rst),
         .en  (alu_out_we),
         .d   (alu_result),
         .q   (alu_out)
@@ -219,6 +258,7 @@ module top (
 
     register_en #(.WIDTH(32)) data_reg (
         .clk (clk),
+        .rst (rst),
         .en  (data_we),
         .d   (dmem_data_out),
         .q   (data)
@@ -265,7 +305,7 @@ module top (
     // ------------------------------------------------------------------
 
     memory #(
-        .IMEM_INIT_FILE_PREFIX("memory/rv32i_test")
+        .IMEM_INIT_FILE_PREFIX(IMEM_INIT_FILE_PREFIX)
     )memory_inst(
         .clk            (clk),
         .funct3         (funct3),
@@ -276,11 +316,24 @@ module top (
         .imem_data_out  (imem_data_out),
         .dmem_data_out  (dmem_data_out),
         .reset          (),
-        .led            (LED),
-        .red            (RGB_R),
-        .green          (RGB_G),
-        .blue           (RGB_B)
+        .led            (pwm_led),
+        .red            (pwm_red),
+        .green          (pwm_green),
+        .blue           (pwm_blue)
     );
+
+    // The iceBlinkPico's user LED and RGB LED are both active low: their
+    // anodes sit on 3V3 and the FPGA pin is the cathode side, so driving a
+    // pin high turns that LED OFF and driving it low turns it fully ON.
+    // memory.sv's PWM outputs are active high (1 = "on" for that duty-cycle
+    // fraction), so every channel gets inverted here. Without this, a leds
+    // register of 0 -- its power-up value, and what it stays at if the
+    // program never reaches its `sw` -- drives all four pins low and lights
+    // every LED at full brightness.
+    assign LED   = ~pwm_led;
+    assign RGB_R = ~pwm_red;
+    assign RGB_G = ~pwm_green;
+    assign RGB_B = ~pwm_blue;
 
     // ------------------------------------------------------------------
     // Instantiates the pre-built mux/next_pc_mux.sv module -- no mux

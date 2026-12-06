@@ -1,0 +1,13 @@
+# I/O Pin Definitions for the iceBlinkPico (iCE40UP5K-SG48ITR) board
+# Only the pins top.sv actually drives to real hardware are constrained here;
+# top.sv's debug outputs (state, mem_write_out, pc_out, instr_out) are left
+# unconstrained -- build with nextpnr's --pcf-allow-unconstrained.
+
+# 12-MHz CMOS oscillator
+set_io -nowarn clk      20
+
+# LEDs
+set_io -nowarn LED      42
+set_io -nowarn RGB_B    39
+set_io -nowarn RGB_G    40
+set_io -nowarn RGB_R    41

@@ -119,10 +119,8 @@ Outputs:
         next_state = state;
         out_state = state;
 
-        pc_write           = 1'b0;
         pc_update          = 1'b0;
         branch             = 1'b0;
-        branch_taken       = 1'b0;
         old_pc_we          = 1'b0;
         pc4_we             = 1'b0;
         alu_out_we         = 1'b0;
@@ -131,7 +129,6 @@ Outputs:
         ir_write           = 1'b0;
         mem_write          = 1'b0;
         reg_write          = 1'b0;
-        pc_sel             = PC4; //pc is the pc + 4
         wb_sel             = WB_ALU; //writeback alu result
         a_sel              = A_RS1;
         b_sel              = B_IMM;
@@ -154,7 +151,6 @@ Outputs:
             S_FETCH_PC: begin
                 //advance pc tp pc4
                 pc_update  = 1'b1;
-                pc_sel     = PC4;
                 next_state = S_DECODE;
 
             end
@@ -214,7 +210,7 @@ Outputs:
                 next_state  = S_ALU_WB;
             end
             S_EXEC_I: begin
-                reg_write   = 1'b1;
+                alu_out_we  = 1'b1;
                 a_sel       = A_RS1;
                 b_sel       = B_IMM;
                 alu_op_type = ALUOP_I;
@@ -226,33 +222,18 @@ Outputs:
                 next_state  = S_FETCH_ADDR;
             end
             S_BRANCH: begin
+                // branch_taken/pc_sel for this state are computed below in
+                // the dedicated always_comb block, not here -- see its
+                // comment for why.
                 branch      = 1'b1;
                 a_sel       = A_RS1;
                 b_sel       = B_RS2;
                 alu_op_type = ALUOP_SUB;
-
-                case(funct3)
-                    3'b000:  branch_taken = eq;   // BEQ
-                    3'b001:  branch_taken = !eq;   // BNE
-                    3'b010:  branch_taken = 1'b0;
-                    3'b011:  branch_taken = 1'b0;
-                    3'b100:  branch_taken = lt;   // BLT
-                    3'b101:  branch_taken = !lt;   // BGE
-                    3'b110:  branch_taken = ltu;  // BLTU
-                    3'b111:  branch_taken = !ltu;  // BGEU
-
-                    default: branch_taken = 1'b0;
-                endcase
-
-                if(branch_taken)
-                    pc_sel    = PC_BR;
-
                 next_state    = S_FETCH_ADDR;
             end
             S_JAL: begin
                 reg_write     = 1'b1;
                 pc_update     = 1'b1;
-                pc_sel        = PC_BR;
                 wb_sel        = WB_PC4;
                 next_state    = S_FETCH_ADDR;
             end
@@ -267,7 +248,6 @@ Outputs:
             S_JALR_UPDATE: begin
                 reg_write     = 1'b1;
                 pc_update     = 1'b1;
-                pc_sel        = PC_JALR;
                 wb_sel        = WB_PC4;
                 next_state    = S_FETCH_ADDR;
 
@@ -295,8 +275,46 @@ Outputs:
                 next_state    = S_HALT;
             end
         endcase
+    end
 
-        pc_write              = pc_update | (branch & branch_taken);
+    // branch_taken/pc_sel/pc_write need eq/lt/ltu (the ALU's comparison
+    // flags), but the ALU's operands are themselves chosen by a_sel/b_sel
+    // above -- so if these lived in the same always_comb block as
+    // a_sel/b_sel, that block's sensitivity list would include eq/lt/ltu,
+    // closing a combinational loop through controller_fsm -> alu_mux ->
+    // alu -> eq/lt/ltu -> controller_fsm. Icarus never settles that loop
+    // (confirmed: simulation hangs with this split undone), even though
+    // a_sel/b_sel never actually depend on eq/lt/ltu for any state. This
+    // separate block keeps eq/lt/ltu's only reader away from anything
+    // that feeds back into the ALU's operand selection.
+    always_comb begin
+        pc_sel       = PC4;
+        branch_taken = 1'b0;
+
+        case(state)
+            S_JAL:         pc_sel = PC_BR;
+            S_JALR_UPDATE: pc_sel = PC_JALR;
+            S_BRANCH: begin
+                case(funct3)
+                    3'b000:  branch_taken = eq;   // BEQ
+                    3'b001:  branch_taken = !eq;   // BNE
+                    3'b010:  branch_taken = 1'b0;
+                    3'b011:  branch_taken = 1'b0;
+                    3'b100:  branch_taken = lt;   // BLT
+                    3'b101:  branch_taken = !lt;   // BGE
+                    3'b110:  branch_taken = ltu;  // BLTU
+                    3'b111:  branch_taken = !ltu;  // BGEU
+
+                    default: branch_taken = 1'b0;
+                endcase
+
+                if (branch_taken)
+                    pc_sel = PC_BR;
+            end
+            default: ;
+        endcase
+
+        pc_write = pc_update | (branch & branch_taken);
     end
 
 endmodule
