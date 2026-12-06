@@ -45,20 +45,14 @@
 //
 // Ports:
 //   clk   - shared clock for every clocked element in the design
-//   LED   - active-high PWM output for the user LED (memory.sv peripheral)
-//   RGB_R - active-high PWM output for the red channel of the RGB LED
-//   RGB_G - active-high PWM output for the green channel of the RGB LED
-//   RGB_B - active-high PWM output for the blue channel of the RGB LED
+//   LED/RGB_* - active-low physical LED pins; inverted from memory.sv's
+//               active-high PWM comparator outputs for the iceBlinkPico board
 module top (
     input  logic clk,
     output logic LED,
     output logic RGB_R,
     output logic RGB_G,
-    output logic RGB_B,
-    output logic [4:0] state,
-    output logic mem_write_out,
-    output logic [31:0] pc_out,
-    output logic [31:0] instr_out
+    output logic RGB_B
 );
 // Fetch: PC + IR registers
     logic [31:0] pc;             // current instruction's address; held steady by fetch.sv until pc_en pulses
@@ -68,6 +62,11 @@ module top (
     logic        pc_en;          // one-cycle pulse (= controller_fsm.pc_write) that loads next_pc into pc
     logic        ir_en;          // one-cycle pulse (= controller_fsm.ir_write) that loads imem_data_out into instruction
     logic [31:0] imem_data_out;  // raw word memory returns for whatever address imem_address was driven to last cycle
+
+    logic [4:0] state;
+    logic mem_write_out;
+    logic [31:0] pc_out;
+    logic [31:0] instr_out;
 
     //control signals
     logic        pc_write, pc_update, branch, branch_taken;
@@ -104,6 +103,13 @@ module top (
     logic        alu_mux_illegal, alu_decoder_illegal; // invalid a_sel/b_sel, or unrecognized funct3 for R/I-type
 
     logic [31:0] dmem_data_out; // data memory's registered read result; valid one cycle after dmem_address changes
+
+    // The PWM peripheral is active-high, while the board LED pins are active-low.
+    logic led_pwm, red_pwm, green_pwm, blue_pwm;
+    assign LED   = ~led_pwm;
+    assign RGB_R = ~red_pwm;
+    assign RGB_G = ~green_pwm;
+    assign RGB_B = ~blue_pwm;
 
     logic [31:0] pc_jalr;        // alu_out with bit 0 forced to 0, per the JALR spec
     logic        next_pc_illegal; // pc_sel didn't match PC4/PC_BR/PC_JALR
@@ -276,10 +282,10 @@ module top (
         .imem_data_out  (imem_data_out),
         .dmem_data_out  (dmem_data_out),
         .reset          (),
-        .led            (LED),
-        .red            (RGB_R),
-        .green          (RGB_G),
-        .blue           (RGB_B)
+        .led            (led_pwm),
+        .red            (red_pwm),
+        .green          (green_pwm),
+        .blue           (blue_pwm)
     );
 
     // ------------------------------------------------------------------

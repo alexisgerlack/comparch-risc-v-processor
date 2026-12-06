@@ -29,6 +29,7 @@ module instruction_decoder(
     localparam logic [6:0] JAL    = 7'b1101111;
     localparam logic [6:0] BRANCH = 7'b1100011;
     localparam logic [6:0] R      = 7'b0110011;
+    localparam logic [6:0] MISC_MEM = 7'b0001111; // FENCE
 
     //immediate seleect generator
     always_comb begin
@@ -37,7 +38,7 @@ module instruction_decoder(
 
         case (opcode)
             //R type doesnt have an immediate, but to prevent an illegal flag we make it IMM_I
-            LOAD, OP_IMM, JALR, R: imm_sel = IMM_I;
+            LOAD, OP_IMM, JALR, R, MISC_MEM: imm_sel = IMM_I;
             STORE:                 imm_sel = IMM_S;
             BRANCH:                imm_sel = IMM_B;
             LUI, AUIPC:            imm_sel = IMM_U;

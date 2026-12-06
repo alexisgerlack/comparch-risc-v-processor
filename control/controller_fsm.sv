@@ -65,6 +65,7 @@ Outputs:
     localparam logic [6:0] JAL       = 7'b1101111;
     localparam logic [6:0] BRANCH    = 7'b1100011;
     localparam logic [6:0] R         = 7'b0110011;
+    localparam logic [6:0] MISC_MEM  = 7'b0001111; // FENCE is a no-op in this single-hart, unbuffered design
 
     //wb_mux
     localparam logic [1:0] WB_ALU    = 2'd0;
@@ -115,188 +116,214 @@ Outputs:
 
     //this is the main fsm block. it details what happens in each cycle
     always_comb begin
+        // block-local copies: computed freely, then each real output is written exactly once
+        logic l_pc_write, l_pc_update, l_branch, l_branch_taken, l_old_pc_we, l_pc4_we, l_alu_out_we, l_data_we, l_halted, l_ir_write, l_mem_write, l_reg_write;
+        logic [1:0] l_pc_sel, l_wb_sel, l_a_sel, l_b_sel, l_alu_op_type;
+        state_t l_next_state;
+        logic [4:0] l_out_state;
         //setting defaults
-        next_state = state;
-        out_state = state;
+        l_next_state = state;
+        l_out_state = state;
 
-        pc_write           = 1'b0;
-        pc_update          = 1'b0;
-        branch             = 1'b0;
-        branch_taken       = 1'b0;
-        old_pc_we          = 1'b0;
-        pc4_we             = 1'b0;
-        alu_out_we         = 1'b0;
-        data_we            = 1'b0;
-        halted             = 1'b0;
-        ir_write           = 1'b0;
-        mem_write          = 1'b0;
-        reg_write          = 1'b0;
-        pc_sel             = PC4; //pc is the pc + 4
-        wb_sel             = WB_ALU; //writeback alu result
-        a_sel              = A_RS1;
-        b_sel              = B_IMM;
-        alu_op_type        = ALUOP_ADD;
+        l_pc_write           = 1'b0;
+        l_pc_update          = 1'b0;
+        l_branch             = 1'b0;
+        l_branch_taken       = 1'b0;
+        l_old_pc_we          = 1'b0;
+        l_pc4_we             = 1'b0;
+        l_alu_out_we         = 1'b0;
+        l_data_we            = 1'b0;
+        l_halted             = 1'b0;
+        l_ir_write           = 1'b0;
+        l_mem_write          = 1'b0;
+        l_reg_write          = 1'b0;
+        l_pc_sel             = PC4; //pc is the pc + 4
+        l_wb_sel             = WB_ALU; //writeback alu result
+        l_a_sel              = A_RS1;
+        l_b_sel              = B_IMM;
+        l_alu_op_type        = ALUOP_ADD;
 
         case(state)
             S_FETCH_ADDR: begin
                 //this means on every first cycle calculate pc4 and read instruction at pc
-                old_pc_we  = 1'b1;
-                pc4_we     = 1'b1;
-                a_sel      = A_PC;
-                b_sel      = B_FOUR;
-                next_state = S_FETCH_IR;
+                l_old_pc_we  = 1'b1;
+                l_pc4_we     = 1'b1;
+                l_a_sel      = A_PC;
+                l_b_sel      = B_FOUR;
+                l_next_state = S_FETCH_IR;
             end
             S_FETCH_IR: begin
                 //latching the instruction to the instruction register
-                ir_write   = 1'b1;
-                next_state = S_FETCH_PC;
+                l_ir_write   = 1'b1;
+                l_next_state = S_FETCH_PC;
             end
             S_FETCH_PC: begin
                 //advance pc tp pc4
-                pc_update  = 1'b1;
-                pc_sel     = PC4;
-                next_state = S_DECODE;
+                l_pc_update  = 1'b1;
+                l_pc_sel     = PC4;
+                l_next_state = S_DECODE;
 
             end
             S_DECODE: begin
                 if ((opcode == BRANCH) || (opcode == JAL)) begin
-                    alu_out_we  = 1'b1;
-                    a_sel       = A_OLDPC;
-                    b_sel       = B_IMM;
-                    alu_op_type = ALUOP_ADD;
+                    l_alu_out_we  = 1'b1;
+                    l_a_sel       = A_OLDPC;
+                    l_b_sel       = B_IMM;
+                    l_alu_op_type = ALUOP_ADD;
                 end
                 if(instruction_illegal) begin
-                    next_state  = S_HALT;
+                    l_next_state  = S_HALT;
                 end else begin
                     case(opcode)
-                        R:          next_state = S_EXEC_R;
-                        OP_IMM:     next_state = S_EXEC_I;
-                        LOAD,STORE: next_state = S_MEM_ADDR;
-                        BRANCH:     next_state = S_BRANCH;
-                        JAL:        next_state = S_JAL;
-                        JALR:       next_state = S_JALR_EXEC;
-                        LUI:        next_state = S_LUI;
-                        AUIPC:      next_state = S_AUIPC;
+                        R:          l_next_state = S_EXEC_R;
+                        OP_IMM:     l_next_state = S_EXEC_I;
+                        LOAD,STORE: l_next_state = S_MEM_ADDR;
+                        BRANCH:     l_next_state = S_BRANCH;
+                        JAL:        l_next_state = S_JAL;
+                        JALR:       l_next_state = S_JALR_EXEC;
+                        LUI:        l_next_state = S_LUI;
+                        AUIPC:      l_next_state = S_AUIPC;
+                        MISC_MEM:   l_next_state = S_FETCH_ADDR;
 
-                        default:    next_state = S_HALT;
+                        default:    l_next_state = S_HALT;
                     endcase
                 end
 
             end
             S_MEM_ADDR: begin
-                alu_out_we  = 1'b1;
-                a_sel       = A_RS1;
-                b_sel       = B_IMM;
-                alu_op_type = ALUOP_ADD;
-                next_state  = state_t'((opcode == LOAD) ? S_MEM_READ : S_MEM_STORE);
+                l_alu_out_we  = 1'b1;
+                l_a_sel       = A_RS1;
+                l_b_sel       = B_IMM;
+                l_alu_op_type = ALUOP_ADD;
+                l_next_state  = state_t'((opcode == LOAD) ? S_MEM_READ : S_MEM_STORE);
             end
             S_MEM_READ: begin
-                next_state  = S_MEM_CAPTURE;
+                l_next_state  = S_MEM_CAPTURE;
             end
             S_MEM_CAPTURE: begin
-                data_we     = 1'b1;
-                next_state  = S_MEM_WB;
+                l_data_we     = 1'b1;
+                l_next_state  = S_MEM_WB;
             end
             S_MEM_WB: begin
-                reg_write   = 1'b1;
-                wb_sel      = WB_MEM;
-                next_state  = S_FETCH_ADDR;
+                l_reg_write   = 1'b1;
+                l_wb_sel      = WB_MEM;
+                l_next_state  = S_FETCH_ADDR;
             end
             S_MEM_STORE: begin
-                mem_write   = 1'b1;
-                next_state  = S_FETCH_ADDR;
+                l_mem_write   = 1'b1;
+                l_next_state  = S_FETCH_ADDR;
             end
             S_EXEC_R: begin
-                alu_out_we  = 1'b1;
-                a_sel       = A_RS1;
-                b_sel       = B_RS2;
-                alu_op_type = ALUOP_R;
-                next_state  = S_ALU_WB;
+                l_alu_out_we  = 1'b1;
+                l_a_sel       = A_RS1;
+                l_b_sel       = B_RS2;
+                l_alu_op_type = ALUOP_R;
+                l_next_state  = S_ALU_WB;
             end
             S_EXEC_I: begin
-                reg_write   = 1'b1;
-                a_sel       = A_RS1;
-                b_sel       = B_IMM;
-                alu_op_type = ALUOP_I;
-                next_state  = S_ALU_WB;
+                l_alu_out_we  = 1'b1;
+                l_a_sel       = A_RS1;
+                l_b_sel       = B_IMM;
+                l_alu_op_type = ALUOP_I;
+                l_next_state  = S_ALU_WB;
             end
             S_ALU_WB: begin
-                reg_write   = 1'b1;
-                wb_sel      = WB_ALU;
-                next_state  = S_FETCH_ADDR;
+                l_reg_write   = 1'b1;
+                l_wb_sel      = WB_ALU;
+                l_next_state  = S_FETCH_ADDR;
             end
             S_BRANCH: begin
-                branch      = 1'b1;
-                a_sel       = A_RS1;
-                b_sel       = B_RS2;
-                alu_op_type = ALUOP_SUB;
+                l_branch      = 1'b1;
+                l_a_sel       = A_RS1;
+                l_b_sel       = B_RS2;
+                l_alu_op_type = ALUOP_SUB;
 
                 case(funct3)
-                    3'b000:  branch_taken = eq;   // BEQ
-                    3'b001:  branch_taken = !eq;   // BNE
-                    3'b010:  branch_taken = 1'b0;
-                    3'b011:  branch_taken = 1'b0;
-                    3'b100:  branch_taken = lt;   // BLT
-                    3'b101:  branch_taken = !lt;   // BGE
-                    3'b110:  branch_taken = ltu;  // BLTU
-                    3'b111:  branch_taken = !ltu;  // BGEU
+                    3'b000:  l_branch_taken = eq;   // BEQ
+                    3'b001:  l_branch_taken = !eq;   // BNE
+                    3'b010:  l_branch_taken = 1'b0;
+                    3'b011:  l_branch_taken = 1'b0;
+                    3'b100:  l_branch_taken = lt;   // BLT
+                    3'b101:  l_branch_taken = !lt;   // BGE
+                    3'b110:  l_branch_taken = ltu;  // BLTU
+                    3'b111:  l_branch_taken = !ltu;  // BGEU
 
-                    default: branch_taken = 1'b0;
+                    default: l_branch_taken = 1'b0;
                 endcase
 
-                if(branch_taken)
-                    pc_sel    = PC_BR;
+                if(l_branch_taken)
+                    l_pc_sel    = PC_BR;
 
-                next_state    = S_FETCH_ADDR;
+                l_next_state    = S_FETCH_ADDR;
             end
             S_JAL: begin
-                reg_write     = 1'b1;
-                pc_update     = 1'b1;
-                pc_sel        = PC_BR;
-                wb_sel        = WB_PC4;
-                next_state    = S_FETCH_ADDR;
+                l_reg_write     = 1'b1;
+                l_pc_update     = 1'b1;
+                l_pc_sel        = PC_BR;
+                l_wb_sel        = WB_PC4;
+                l_next_state    = S_FETCH_ADDR;
             end
             S_JALR_EXEC: begin
-                alu_out_we    = 1'b1;
-                a_sel         = A_RS1;
-                b_sel         = B_IMM;
-                alu_op_type   = ALUOP_ADD;
-                next_state    = S_JALR_UPDATE;
+                l_alu_out_we    = 1'b1;
+                l_a_sel         = A_RS1;
+                l_b_sel         = B_IMM;
+                l_alu_op_type   = ALUOP_ADD;
+                l_next_state    = S_JALR_UPDATE;
 
             end
             S_JALR_UPDATE: begin
-                reg_write     = 1'b1;
-                pc_update     = 1'b1;
-                pc_sel        = PC_JALR;
-                wb_sel        = WB_PC4;
-                next_state    = S_FETCH_ADDR;
+                l_reg_write     = 1'b1;
+                l_pc_update     = 1'b1;
+                l_pc_sel        = PC_JALR;
+                l_wb_sel        = WB_PC4;
+                l_next_state    = S_FETCH_ADDR;
 
             end
             S_LUI: begin
-                alu_out_we    = 1'b1;
-                a_sel         = A_ZERO;
-                b_sel         = B_IMM;
-                alu_op_type   = ALUOP_ADD;
-                next_state    = S_ALU_WB;
+                l_alu_out_we    = 1'b1;
+                l_a_sel         = A_ZERO;
+                l_b_sel         = B_IMM;
+                l_alu_op_type   = ALUOP_ADD;
+                l_next_state    = S_ALU_WB;
             end
             S_AUIPC: begin
-                alu_out_we    = 1'b1;
-                a_sel         = A_OLDPC;
-                b_sel         = B_IMM;
-                alu_op_type   = ALUOP_ADD;
-                next_state    = S_ALU_WB;
+                l_alu_out_we    = 1'b1;
+                l_a_sel         = A_OLDPC;
+                l_b_sel         = B_IMM;
+                l_alu_op_type   = ALUOP_ADD;
+                l_next_state    = S_ALU_WB;
             end
             S_HALT: begin
-                halted        = 1'b1;
-                next_state    = S_HALT;
+                l_halted        = 1'b1;
+                l_next_state    = S_HALT;
             end
             default: begin
-                halted        = 1'b1;
-                next_state    = S_HALT;
+                l_halted        = 1'b1;
+                l_next_state    = S_HALT;
             end
         endcase
 
-        pc_write              = pc_update | (branch & branch_taken);
+        l_pc_write              = l_pc_update | (l_branch & l_branch_taken);
+
+        pc_write = l_pc_write;
+        pc_update = l_pc_update;
+        branch = l_branch;
+        branch_taken = l_branch_taken;
+        old_pc_we = l_old_pc_we;
+        pc4_we = l_pc4_we;
+        alu_out_we = l_alu_out_we;
+        data_we = l_data_we;
+        halted = l_halted;
+        ir_write = l_ir_write;
+        mem_write = l_mem_write;
+        reg_write = l_reg_write;
+        pc_sel = l_pc_sel;
+        wb_sel = l_wb_sel;
+        a_sel = l_a_sel;
+        b_sel = l_b_sel;
+        alu_op_type = l_alu_op_type;
+        out_state = l_out_state;
+        next_state = l_next_state;
     end
 
 endmodule

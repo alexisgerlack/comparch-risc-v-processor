@@ -27,18 +27,43 @@
     sb x17, -3(x0)          # pc = 0x68
     sb x17, -2(x0)          # pc = 0x6C
     sb x17, -1(x0)          # pc = 0x70
-    lw x18, -4(x0)          # pc = 0x70, x18 = 0xC0C0C0C0
-    lw x19, -12(x0)         # pc = 0x74, x19 = micros
-    lh x20, -4(x0)          # pc = 0x78, x20 = 0xFFFFC0C0
-    lhu x21, -4(x0)         # pc = 0x7C, x21 = 0x0000C0C0
-    lb x22, -4(x0)          # pc = 0x80, x22 = 0xFFFFFFC0
-    lbu x23, -4(x0)         # pc = 0x84, x23 = 0x000000C0
+    fence iorw, iorw        # pc = 0x74, complete the MMIO stores before reading back
+    lw x18, -4(x0)          # pc = 0x78, x18 = 0xC0C0C0C0
+    lw x19, -12(x0)         # pc = 0x7C, x19 = micros
+    lh x20, -4(x0)          # pc = 0x80, x20 = 0xFFFFC0C0
+    lhu x21, -4(x0)         # pc = 0x84, x21 = 0x0000C0C0
+    lb x22, -4(x0)          # pc = 0x88, x22 = 0xFFFFFFC0
+    lbu x23, -4(x0)         # pc = 0x8C, x23 = 0x000000C0
 
-
-
-
-
-
-
-
-
+    # Cycle through red, green, and blue every 100 ms, with an off phase.
+    addi x24, x0, -8         # pc = 0x90, x24 = 0xFFFFFFF8 (millis timer)
+    addi x25, x0, -4         # pc = 0x94, x25 = 0xFFFFFFFC (LED/RGB register)
+    lw x26, 0(x24)           # pc = 0x98, initial millis count
+    lui x27, 0x00C00         # pc = 0x9C, red duty = 0xC0
+    lui x28, 0x80000         # pc = 0xA0, user LED duty = 0x80
+    or x29, x27, x28         # pc = 0xA4
+    sw x29, 0(x25)            # pc = 0xA8
+    addi x23, x0, 0          # pc = 0xAC, phase 0 means the RGB color is on
+blink_wait:
+    lw x30, 0(x24)           # pc = 0xB0, sample millis
+    sub x30, x30, x26        # pc = 0xB4, elapsed milliseconds
+    addi x31, x0, 100        # pc = 0xB8
+    bltu x30, x31, blink_wait # pc = 0xBC
+    addi x26, x26, 100       # pc = 0xC0, advance the deadline
+    beq x23, x0, blink_off   # pc = 0xC4
+    andi x29, x27, 255       # pc = 0xC8
+    addi x30, x0, 192        # pc = 0xCC
+    beq x29, x30, blink_red  # pc = 0xD0, blue wraps to red
+    srli x27, x27, 8         # pc = 0xD4, red -> green -> blue
+    jal x0, blink_on_store   # pc = 0xD8
+blink_red:
+    slli x27, x27, 16        # pc = 0xDC
+blink_on_store:
+    addi x23, x0, 0          # pc = 0xE0
+    or x29, x27, x28         # pc = 0xE4
+    sw x29, 0(x25)            # pc = 0xE8
+    jal x0, blink_wait       # pc = 0xEC
+blink_off:
+    addi x23, x0, 1          # pc = 0xF0
+    sw x0, 0(x25)             # pc = 0xF4
+    jal x0, blink_wait       # pc = 0xF8
