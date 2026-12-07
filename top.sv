@@ -116,6 +116,7 @@ module top (
 
     logic wb_mux_illegal; // wb_sel didn't match WB_ALU/WB_MEM/WB_PC4
 
+
     fetch fetch_inst (
         .clk            (clk),
         .next_pc        (next_pc),

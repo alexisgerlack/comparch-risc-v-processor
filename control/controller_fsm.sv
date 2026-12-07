@@ -40,7 +40,7 @@ Outputs:
     pc_update - refreshes pc
     branch - branch type flag
     branch_taken - single-bit flag telling you whether or not the branch will be taken. sent to the mux
-    pc_sel - pcwrite in the book - controls what program counter is next(pc+4, jal/branch, jalr) goes to next_pc_mux
+    pc_sel - controls what program counter is next(pc+4, jal/branch, jalr) goes to next_pc_mux
     mem_write - flag enable memory write
     reg_write - flag enable write
     ir_write - flag enable instruction save to register
