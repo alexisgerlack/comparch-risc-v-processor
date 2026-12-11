@@ -1,35 +1,29 @@
 `default_nettype none
 
-// ledtest.sv
-//
-// Board bring-up diagnostic. NO processor, no memory, no assembly -- just a
-// counter that lights exactly one pin at a time for ~0.75 s each, in a fixed
-// order, then repeats:
-//
-//   step 0: nothing driven on   (all four pins HIGH)
-//   step 1: LED    (pin 42)
-//   step 2: RGB_R  (pin 41, as iceBlinkPico.pcf names it)
-//   step 3: RGB_G  (pin 40)
-//   step 4: RGB_B  (pin 39)
-//
-// Watching which physical LED lights in which step answers three things that
-// the processor build cannot distinguish:
-//   - polarity: if every LED is lit during step 0, the pins are NOT active low
-//   - pin -> colour mapping: whether pcf's RGB_R/G/B names match the real LEDs
-//   - whether the clock, the bitstream and the flashing flow work at all
-module fpga_top (
+module ledtest (
     input  logic clk,
     output logic LED,
     output logic RGB_R,
     output logic RGB_G,
     output logic RGB_B
 );
+    /*
+    Cycles through all off, LED on, Red on, Green on, and blue on.
+    Input:
+        clk - clock from fpga
+    Output:
+        LED - on board LED output
+        RGB_R - on board RGB LED red channel
+        RGB_G - on board RGB LED green channel
+        RGB_B - on board RGB LED blue channel
+    */
 
-    localparam int STEP_TICKS = 9_000_000;   // 12 MHz -> 0.75 s
+    localparam int STEP_TICKS = 12_000_000;   // 12Mhz so one second per
 
     logic [23:0] count = '0;
     logic [2:0]  step  = '0;
 
+    //timing
     always_ff @(posedge clk) begin
         if (count == STEP_TICKS - 1) begin
             count <= '0;
@@ -42,21 +36,23 @@ module fpga_top (
 
     logic on_led, on_r, on_g, on_b;
 
+    //fsm
     always_comb begin
+        //default
         on_led = 1'b0;
         on_r   = 1'b0;
         on_g   = 1'b0;
         on_b   = 1'b0;
         case (step)
-            3'd1:    on_led = 1'b1;
-            3'd2:    on_r   = 1'b1;
-            3'd3:    on_g   = 1'b1;
-            3'd4:    on_b   = 1'b1;
-            default: ;   // step 0: all off
+            3'd1:    on_led = 1'b1; //led on
+            3'd2:    on_r   = 1'b1; // red on
+            3'd3:    on_g   = 1'b1; //green on
+            3'd4:    on_b   = 1'b1; //blue on
+            default: ;//all off
         endcase
     end
 
-    // iceBlinkPico's LEDs are active low (see hsv_pwm.sv:55 from MP2).
+    // assignment - active LOW
     assign LED   = ~on_led;
     assign RGB_R = ~on_r;
     assign RGB_G = ~on_g;

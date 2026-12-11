@@ -11,8 +11,9 @@ module regfile_tb;
 
     int errors = 0;
 
+    //instancing the register
     regfile u0 (
-        .clk        (clk),
+        .clk        (clk), //clock
         .rs1        (rs1),
         .rs2        (rs2),
         .rd         (rd),
@@ -27,6 +28,7 @@ module regfile_tb;
         clk = ~clk;
     end
 
+    //checking the output we got versus the expected output
     task check(input [31:0] actual, input [31:0] expected, input string msg);
         if (actual !== expected) begin
             $display("FAIL: %s (got %h, expected %h)", msg, actual, expected);
@@ -45,11 +47,11 @@ module regfile_tb;
         rs1 = 5'd0; rs2 = 5'd0; rd = 5'd0;
         write_data = 32'd0; write_en = 1'b0;
 
-        // Test 1: x0 always reads zero, even with no writes yet.
+        // Test 1: x0 always reads zero. no writes
         #10
         rs1 = 5'd0; rs2 = 5'd0;
         #1
-        check(read_data1, 32'd0, "x0 reads as zero before any writes");
+        check(read_data1, 32'd0, "x0 reads as zero");
 
         // Test 2: write x1, then read it back.
         @(posedge clk);
@@ -58,7 +60,7 @@ module regfile_tb;
         write_en = 1'b0;
         rs1 = 5'd1;
         #1
-        check(read_data1, 32'hAAAA5555, "x1 reads back what was written");
+        check(read_data1, 32'hAAAA5555, "x1 reads back the write");
 
         // Test 3: attempt to write x0, verify it's discarded.
         @(posedge clk);

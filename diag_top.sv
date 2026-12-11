@@ -2,7 +2,7 @@
 `include "top.sv"
 
 // diag_top.sv
-//
+//This file removes use of some io pins. It was needed in order to make the processor run on the board
 // Same wrapper as fpga_top.sv, but boots memory/diag.s instead of the real
 // program. Built to diag.bin so it can be flashed and compared without
 // rebuilding or overwriting fpga_top.bin.

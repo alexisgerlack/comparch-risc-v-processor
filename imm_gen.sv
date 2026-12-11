@@ -22,7 +22,7 @@ module imm_gen(
         case(imm_struct)
             IMM_I:imm = {{20{instruction[31]}},  instruction[31:20]};
             IMM_S:imm = {{20{instruction[31]}},  instruction[31:25], instruction[11:7]};
-            IMM_B:imm = {{19{instruction[31]}},  instruction[31],    instruction[7],instruction[30:25],
+            IMM_B:imm = {{19{instruction[31]}}, instruction[31], instruction[7],instruction[30:25],
             instruction[11:8], 1'b0};
             IMM_U:imm = {instruction[31:12],     12'b0};
             IMM_J:imm = {{11{instruction[31]}},  instruction[31],    instruction[19:12],

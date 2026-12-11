@@ -368,7 +368,7 @@ module top #(
         .illegal      (wb_mux_illegal)
     );
 
-    // Catches opcodes outside our supported instruction set.
+    //assignment
     assign instruction_illegal = imm_sel_illegal;
     assign mem_write_out = mem_write;
     assign instr_out = instruction;

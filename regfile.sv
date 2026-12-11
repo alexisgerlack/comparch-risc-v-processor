@@ -8,6 +8,19 @@ module regfile (
     output logic [31:0] read_data1,
     output logic [31:0] read_data2
 );
+    /*
+    regfile stores values across states
+    Inputs:
+        clk - clock from board
+        rs1 - rs1 from instruction
+        rs2 - rs2 from instruction
+        rd - rd from instruction
+        write_data - data write
+        write_en - write enable control signal
+    Outputs:
+        read_data1 - first data read
+        read_data2 - second data read
+    */
 
     logic [31:0] registers [0:31];
 
@@ -26,7 +39,7 @@ module regfile (
         read_data2 = (rs2 == 5'd0) ? 32'd0 : registers[rs2];
     end
 
-    // when clock ticks up if write_en is 1 and the target isn't x0, it overwrites register rd with write_data
+    //when clock ticks up if write_en is true and the target isn't x0, writes rd with write_data
     always_ff @(posedge clk) begin
         if (write_en && (rd != 5'd0)) begin
             registers[rd] <= write_data;

@@ -7,6 +7,9 @@ module processor_tb;
     logic LED, RGB_R, RGB_G, RGB_B, mem_write_out;
     logic [4:0] state;
     logic [31:0] pc_out, instr_out;
+    /*
+    processor testbench file
+    */
 
 
     top u0 (
