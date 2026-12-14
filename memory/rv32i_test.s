@@ -39,7 +39,7 @@ main_loop:
     # Fade-rate divider: only advance a channel every FADE_MS ticks, so the
     # ramp is slow enough to read as a fade rather than a 1.5 s blur.
     addi x12, x12, 1       # count this millisecond
-    addi x13, x0, 3        # <-- FADE_MS: ms per channel step
+    addi x13, x0, 4        # <-- FADE_MS: ms per channel step
     bne  x12, x13, main_loop
     addi x12, x0, 0        # reached FADE_MS: reset and do one step
 
