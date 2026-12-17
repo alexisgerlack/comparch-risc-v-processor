@@ -3,11 +3,10 @@
 
 // fpga_top.sv
 //
-// Synthesis-only wrapper around top.sv for the physical iceBlinkPico board.
+// wrapper around top.sv for the physical iceBlinkPico board.
 // top.sv's debug ports (state, mem_write_out, pc_out, instr_out) add up to
-// 70 I/O bits, far more than the UP5K SG48 package's 39 usable GPIOs, so
-// they can't be brought out to real pins. This wrapper leaves them
-// dangling internally and exposes only the pins iceBlinkPico.pcf
+// 70 I/O bits, more than the 39 usable GPIOs, so they can't be brought out to real pins. 
+//  wrapper exposes only the pins iceBlinkPico.pcf
 // constrains: clk in, LED + RGB_R/G/B out.
 module fpga_top (
     input  logic clk,

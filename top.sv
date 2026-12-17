@@ -13,22 +13,7 @@
 
 // top.sv
 //
-// Top-level RV32I multicycle processor. This module owns no control logic
-// of its own -- it is pure structural wiring that connects controller_fsm's
-// decisions to the rest of the datapath, plus the handful of registers
-// (old_pc, pc4, alu_out, data) that the shared, reused-every-state ALU and
-// data memory need in order for a value computed in one FSM state to still
-// be readable several states later.
-//
-// Everything downstream of fetch is combinational and gets re-evaluated
-// every cycle; only six things in this whole design actually hold state
-// across a clock edge: pc and instruction (both inside fetch.sv),
-// old_pc/pc4/alu_out/data (instantiated here), and regfile's 32 general
-// purpose registers. Every one of those is a register_en instance (or,
-// for regfile, 32 of them behind a decoder) gated by exactly one FSM
-// output, pulsed for exactly the one cycle its value is worth keeping.
-//
-// Datapath, in the order it's wired below:
+// Datapath:
 //   fetch            -- holds pc + the latched instruction register
 //   instruction_decoder + imm_gen -- opcode -> imm_sel -> imm
 //   controller_fsm   -- the only state in the design; drives every
@@ -54,8 +39,9 @@
 //   RGB_B - active-low pin drive for the blue channel of the RGB LED
 module top #(
     // Which assembled program to load into instruction memory. Overridable so
-    // a diagnostic bitstream (see diag_top.sv) can boot a different program
-    // without touching the real build.
+    // an alternate bitstream can boot a different program (assembled to
+    // memory/<name>{0,1,2,3}.txt with memory/assemble.py) without touching
+    // the real build.
     parameter IMEM_INIT_FILE_PREFIX = "memory/rv32i_test"
 )(
     input  logic clk,
@@ -122,18 +108,7 @@ module top #(
 
     logic wb_mux_illegal; // wb_sel didn't match WB_ALU/WB_MEM/WB_PC4
 
-    // ------------------------------------------------------------------
-    // Power-on reset.
-    //
-    // This is the one piece of state in the design that is allowed to rely
-    // on iCE40's power-up behaviour, because it relies on the behaviour the
-    // hardware actually has: every logic-cell FF comes out of configuration
-    // holding 0. So por_count starts at 0, counts up, and sticks at its max;
-    // rst is high for the first 15 clocks after configuration and low
-    // forever after. That gives every register_en a real, synthesizable
-    // chance to load its INIT -- which matters for the PC (0x1000), whose
-    // declaration-time init is dropped by synth_ice40.
-    // ------------------------------------------------------------------
+  
     logic [3:0] por_count = 4'd0;
     logic       rst;
 
@@ -225,12 +200,6 @@ module top #(
         .read_data2  (read_data2)
     );
 
-    // ------------------------------------------------------------------
-    // Pipeline registers that fetch.sv doesn't already provide: the
-    // pre-advance PC (branch/JAL/AUIPC base), pc+4 (link value / default
-    // next PC), the shared ALU's latched result, and the latched load
-    // value. Each is a generic register_en instance gated by the FSM.
-    // ------------------------------------------------------------------
 
     register_en #(.WIDTH(32)) old_pc_reg (
         .clk (clk),
@@ -322,27 +291,11 @@ module top #(
         .blue           (pwm_blue)
     );
 
-    // The iceBlinkPico's user LED and RGB LED are both active low: their
-    // anodes sit on 3V3 and the FPGA pin is the cathode side, so driving a
-    // pin high turns that LED OFF and driving it low turns it fully ON.
-    // memory.sv's PWM outputs are active high (1 = "on" for that duty-cycle
-    // fraction), so every channel gets inverted here. Without this, a leds
-    // register of 0 -- its power-up value, and what it stays at if the
-    // program never reaches its `sw` -- drives all four pins low and lights
-    // every LED at full brightness.
     assign LED   = ~pwm_led;
     assign RGB_R = ~pwm_red;
     assign RGB_G = ~pwm_green;
     assign RGB_B = ~pwm_blue;
 
-    // ------------------------------------------------------------------
-    // Instantiates the pre-built mux/next_pc_mux.sv module -- no mux
-    // logic lives in top.sv itself, this just wires its inputs/output.
-    // pc_jalr clears bit 0 of the ALU's rs1+imm result per the JALR spec;
-    // pc_branch is the same latched alu_out used for both the branch
-    // target and JAL target, since only one of S_BRANCH/S_JAL is ever
-    // active when it's read.
-    // ------------------------------------------------------------------
 
     assign pc_jalr = {alu_out[31:1], 1'b0};
 
@@ -356,8 +309,6 @@ module top #(
     );
 
 
-// Instantiates the pre-built mux/wb_mux.sv module -- picks regfile's
-// write_data from {alu_out, data, pc4} per wb_sel; no mux logic here.
 
     wb_mux wb_mux_inst (
         .wb_sel       (wb_sel),

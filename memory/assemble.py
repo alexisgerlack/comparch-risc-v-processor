@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Minimal RV32I assembler for exactly the instructions this toy
-processor's controller_fsm/alu_decoder support. Just enough to hand-encode
-the color-cycling LED program without hand bit-bashing each word."""
 
 import sys, re
 

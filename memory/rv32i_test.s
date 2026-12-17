@@ -1,28 +1,12 @@
-# Color-cycling RGB LED demo for the memory-mapped LED/RGB PWM peripheral
-# (memory.sv, address 0xFFFFFFFC / -4(x0)). Ports hsv.sv's 6-sector hue
-# wheel into software: one channel held at max, one held at 0, and the
-# third ramped, rotating which channel does what every time the ramping
-# channel hits its boundary (0 or 255).
-#
-# FADE RATE: one channel step happens every FADE_MS milliseconds, so a
-# full six-sector wheel takes 6 * 255 * FADE_MS ms. FADE_MS is the literal
-# in the `addi x13, x0, 3` below -- change that one number to retune:
-#   1 -> 1.53 s per wheel (fastest, original)
-#   3 -> 4.6 s  per wheel (current: a smooth, readable fade)
-#   8 -> 12.2 s per wheel (slow drift)
+# Color cycling RGB LED for the memory-mapped LED/RGB PWM peripheral
+# Ports hsv.sv's 6-sector hue wheel into software: one channel held at max, one held at 0, and the
+# third ramped, rotating which channel does what every time the ramping channel hits its boundary.
+# fade rate: one channel step happens every FADE_MS milliseconds, so a
+# full six-sector wheel takes 6 * 255 * FADE_MS ms. FADE_MS is the literal in the `addi x13, x0, 3` below
 #
 # Registers: x1=r x2=g x3=b x4=sector(0-5) x5=last-seen millis snapshot
 #            x6,x7=scratch  x8,x9=scratch for packing the store word
 #            x12=millis-tick counter  x13=FADE_MS reload value
-#
-# NOTE: memory.sv actually reads memory/rv32i_test{0,1,2,3}.txt (one
-# byte-plane of each instruction word per file), not this file -- this
-# is just documentation. Those four files were generated from this
-# source with memory/assemble.py, a minimal RV32I assembler covering
-# only the instructions this processor's controller_fsm/alu_decoder
-# support. If you edit this file, regenerate the four .txt files with:
-#   python3 memory/assemble.py memory/rv32i_test.s memory/rv32i_test
-# or the hardware/simulation won't see your change.
 
     addi x1, x0, 255  # r = 255 (start red)
     addi x2, x0, 0  # g = 0
