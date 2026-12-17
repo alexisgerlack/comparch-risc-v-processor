@@ -11,37 +11,7 @@
 `include "mux/next_pc_mux.sv"
 `include "mux/wb_mux.sv"
 
-// top.sv
-//
-// Datapath:
-//   fetch            -- holds pc + the latched instruction register
-//   instruction_decoder + imm_gen -- opcode -> imm_sel -> imm
-//   controller_fsm   -- the only state in the design; drives every
-//                        mux-select and register-enable signal below
-//   regfile          -- rs1/rs2 reads, rd write
-//   old_pc/pc4/alu_out/data register_en instances -- see each one's
-//                        comment below for which FSM state latches it
-//   alu_mux + alu_decoder + alu -- the single shared ALU and its operand
-//                        mux/op decoder, reused by every instruction type
-//   memory           -- unified imem/dmem + LED/RGB PWM peripherals
-//   next_pc_mux      -- picks pc+4 / branch target / JALR target
-//   wb_mux           -- picks the regfile write_data: ALU result / loaded
-//                        data / pc+4 (JAL/JALR link value)
-//
-// Ports:
-//   clk   - shared clock for every clocked element in the design
-//   LED   - active-LOW pin drive for the user LED (iceBlinkPico wires the
-//           LEDs to 3V3, so a pin must be pulled low to light one). The
-//           memory.sv peripheral emits active-high PWM, so each channel is
-//           inverted on the way out; see the assigns at the bottom.
-//   RGB_R - active-low pin drive for the red channel of the RGB LED
-//   RGB_G - active-low pin drive for the green channel of the RGB LED
-//   RGB_B - active-low pin drive for the blue channel of the RGB LED
 module top #(
-    // Which assembled program to load into instruction memory. Overridable so
-    // an alternate bitstream can boot a different program (assembled to
-    // memory/<name>{0,1,2,3}.txt with memory/assemble.py) without touching
-    // the real build.
     parameter IMEM_INIT_FILE_PREFIX = "memory/rv32i_test"
 )(
     input  logic clk,
@@ -54,14 +24,28 @@ module top #(
     output logic [31:0] pc_out,
     output logic [31:0] instr_out
 );
+/*
+top assembles all logic into one file. This creates all of the dataflows
+Input:
+    clk - clock
+Ouputs:
+    LED - on-board LED pin
+    RGB_R - on-board red RGB channel
+    RGB_G - on-board green RGB channel
+    RGB_B - on-board blue RGB channel
+    state - 5-bit state code
+    mem_write_out - write enable
+    pc_out - next pc
+    instr_out - next instruction
+*/
 // Fetch: PC + IR registers
-    logic [31:0] pc;             // current instruction's address; held steady by fetch.sv until pc_en pulses
-    logic [31:0] imem_address;   // == pc; the address actually driven into memory's instruction port
-    logic [31:0] instruction;    // the latched instruction register (IR); frozen for this instruction's whole lifetime
-    logic [31:0] next_pc;        // candidate value for pc, chosen by next_pc_mux below; only captured when pc_en pulses
-    logic        pc_en;          // one-cycle pulse (= controller_fsm.pc_write) that loads next_pc into pc
-    logic        ir_en;          // one-cycle pulse (= controller_fsm.ir_write) that loads imem_data_out into instruction
-    logic [31:0] imem_data_out;  // raw word memory returns for whatever address imem_address was driven to last cycle
+    logic [31:0] pc;             // current instruction's address
+    logic [31:0] imem_address;   //the address actually driven into memory
+    logic [31:0] instruction;    //the instruction register
+    logic [31:0] next_pc;        //candidate value for pc, chosen by next_pc_mux
+    logic        pc_en;          //pc load enable. switches pc to next_pc
+    logic        ir_en;          //instruction register. loads imem_data_out into instruction
+    logic [31:0] imem_data_out;  //data output
 
     //control signals
     logic        pc_write, pc_update, branch, branch_taken;
@@ -70,45 +54,43 @@ module top #(
     logic        instruction_illegal;
     logic [1:0]  pc_sel, wb_sel, a_sel, b_sel, alu_op_type;
 
-    // Instruction field slices -- plain wires, no module needed.
+    // Instruction
     logic [6:0] opcode;
     logic [2:0] funct3;
     logic       funct7;
     logic [4:0] rs1_addr, rs2_addr, rd_addr;
 
-    // Immediate select + generation
-    logic [2:0]  imm_sel;         // which immediate encoding (I/S/B/U/J) this opcode uses
+    //immediate
+    logic [2:0]  imm_sel;         // which immediate encoding this opcode uses
     logic [31:0] imm;             // the sign/zero-extended 32-bit immediate, decoded per imm_sel
     logic        imm_sel_illegal; // opcode didn't match any known format
 
-    // Register file
-    logic [31:0] read_data1, read_data2; // rs1's / rs2's current value, combinational (no clock needed to read)
+    // register file
+    logic [31:0] read_data1, read_data2;
     logic [31:0] write_data;
 
-    logic [31:0] old_pc;  // this instruction's pc, captured before fetch advances it to pc+4 (branch/JAL/AUIPC base)
-    logic [31:0] pc4;     // pc+4: the default next pc, and the JAL/JALR link value written back to rd
-    logic [31:0] alu_out; // the shared ALU's result, latched at whichever state needs it kept around
-    logic [31:0] data;    // the word memory returned for a load, latched once the registered read is valid
+    logic [31:0] old_pc;  //this instruction's pc, captured before fetch advances it
+    logic [31:0] pc4;     // pc+4: the default next pc
+    logic [31:0] alu_out; //the ALU's result
+    logic [31:0] data;    //the word memory returned
 
     //ALU
-    logic [31:0] alu_a, alu_b;   // operands alu_mux selected this cycle, per a_sel/b_sel
-    logic [31:0] alu_result;     // live ALU output -- only meaningful the one cycle it's latched into pc4/alu_out
-    logic        eq, lt, ltu;    // a==b, signed a<b, unsigned a<b -- reused directly by controller_fsm for branches
-    logic [3:0]  alu_op;         // which operation alu.sv performs, decoded by alu_decoder from alu_op_type/funct3/funct7
-    logic        alu_mux_illegal, alu_decoder_illegal; // invalid a_sel/b_sel, or unrecognized funct3 for R/I-type
+    logic [31:0] alu_a, alu_b;   //first and second alu operands
+    logic [31:0] alu_result;     //alu output
+    logic        eq, lt, ltu;    //a/b comparison flag. equal to, less than, less than unsigned
+    logic [3:0]  alu_op;         // which operation alu.sv performs
+    logic        alu_mux_illegal, alu_decoder_illegal; // invalid input
 
-    logic [31:0] dmem_data_out; // data memory's registered read result; valid one cycle after dmem_address changes
+    logic [31:0] dmem_data_out;
 
-    // Raw active-high PWM straight out of memory.sv's peripheral, before the
-    // active-low inversion that the board's LED wiring requires.
+    // Raw active-high PWM
     logic pwm_led, pwm_red, pwm_green, pwm_blue;
 
-    logic [31:0] pc_jalr;        // alu_out with bit 0 forced to 0, per the JALR spec
-    logic        next_pc_illegal; // pc_sel didn't match PC4/PC_BR/PC_JALR
+    logic [31:0] pc_jalr;
+    logic        next_pc_illegal;
 
-    logic wb_mux_illegal; // wb_sel didn't match WB_ALU/WB_MEM/WB_PC4
+    logic wb_mux_illegal;
 
-  
     logic [3:0] por_count = 4'd0;
     logic       rst;
 
@@ -120,6 +102,7 @@ module top #(
 
     assign rst = (por_count != 4'hF);
 
+    //fetch is always the first state
     fetch fetch_inst (
         .clk            (clk),
         .rst            (rst),
@@ -139,24 +122,21 @@ module top #(
     assign rs2_addr  = instruction[24:20];
     assign rd_addr   = instruction[11:7];
 
+    //stateless. takes opcode, determines imm type
     instruction_decoder instruction_decoder_inst (
         .opcode  (opcode),
         .imm_sel (imm_sel),
         .illegal (imm_sel_illegal)
     );
 
+    //stateless. takes instruction and imm type to get the immediate
     imm_gen imm_gen_inst (
         .instruction (instruction),
         .imm_struct  (imm_sel),
         .imm         (imm)
     );
 
-    // NOTE: memory.sv's `reset` output is hardwired to 1'b1 (see
-    // memory.sv:427) -- it is not a usable reset pulse, so it stays
-    // unconnected. The FSM instead gets the local power-on reset above,
-    // which parks it in S_FETCH_ADDR for the first 15 clocks and then
-    // releases, so it starts its first fetch from the same edge the PC
-    // becomes 0x1000.
+    //controller determines all flags
     controller_fsm controller_fsm_inst (
         .clk                  (clk),
         .reset                (rst),
@@ -189,6 +169,7 @@ module top #(
     assign pc_en = pc_write;
     assign ir_en = ir_write;             // value wb_mux selects to commit into rd when reg_write pulses
 
+    //initializes all registers
     regfile regfile_inst (
         .clk         (clk),
         .rs1         (rs1_addr),
@@ -200,7 +181,7 @@ module top #(
         .read_data2  (read_data2)
     );
 
-
+    //pc register enables using generic register module
     register_en #(.WIDTH(32)) old_pc_reg (
         .clk (clk),
         .rst (rst),
@@ -209,6 +190,7 @@ module top #(
         .q   (old_pc)
     );
 
+    //pc4 register enables using generic register module
     register_en #(.WIDTH(32)) pc4_reg (
         .clk (clk),
         .rst (rst),
@@ -217,6 +199,7 @@ module top #(
         .q   (pc4)
     );
 
+    //alu_out_reg register enables using generic register module
     register_en #(.WIDTH(32)) alu_out_reg (
         .clk (clk),
         .rst (rst),
@@ -225,6 +208,7 @@ module top #(
         .q   (alu_out)
     );
 
+    //data_reg register enables using generic register module
     register_en #(.WIDTH(32)) data_reg (
         .clk (clk),
         .rst (rst),
@@ -233,6 +217,7 @@ module top #(
         .q   (data)
     );
 
+    //alu_mux instance to compute necesary functions
     alu_mux alu_mux_inst (
         .a_sel     (a_sel),
         .b_sel     (b_sel),
@@ -246,6 +231,7 @@ module top #(
         .illegal   (alu_mux_illegal)
     );
 
+    //alu_deccoder to decode to alu_op
     alu_decoder alu_decoder_inst (
         .alu_op_type (alu_op_type),
         .funct3      (funct3),
@@ -254,6 +240,7 @@ module top #(
         .illegal     (alu_decoder_illegal)
     );
 
+    //alu instance
     alu alu_inst (
         .a      (alu_a),
         .b      (alu_b),
@@ -264,15 +251,7 @@ module top #(
         .ltu    (ltu)
     );
 
-    // ------------------------------------------------------------------
-    // Data memory + peripherals
-    //
-    // dmem_address/dmem_data_in read from the *latched* alu_out/read_data2,
-    // not the live alu_a/alu_b/alu_result wires -- by the time a load or
-    // store actually reaches the memory, the shared ALU has moved on to
-    // computing something else for a later state.
-    // ------------------------------------------------------------------
-
+    //memory instnace
     memory #(
         .IMEM_INIT_FILE_PREFIX(IMEM_INIT_FILE_PREFIX)
     )memory_inst(
@@ -291,14 +270,15 @@ module top #(
         .blue           (pwm_blue)
     );
 
+    //active low pwm
     assign LED   = ~pwm_led;
     assign RGB_R = ~pwm_red;
     assign RGB_G = ~pwm_green;
     assign RGB_B = ~pwm_blue;
 
-
     assign pc_jalr = {alu_out[31:1], 1'b0};
 
+    //next_pc_mux instnace
     next_pc_mux next_pc_mux_inst (
         .pc_four    (pc4),
         .pc_jalr    (pc_jalr),
@@ -308,8 +288,7 @@ module top #(
         .illegal    (next_pc_illegal)
     );
 
-
-
+    ///wb mux
     wb_mux wb_mux_inst (
         .wb_sel       (wb_sel),
         .pc_four      (pc4),
@@ -319,7 +298,7 @@ module top #(
         .illegal      (wb_mux_illegal)
     );
 
-    // Catches opcodes outside our supported instruction set.
+    //assignment
     assign instruction_illegal = imm_sel_illegal;
     assign mem_write_out = mem_write;
     assign instr_out = instruction;

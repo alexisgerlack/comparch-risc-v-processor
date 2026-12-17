@@ -3,13 +3,10 @@
 module fetch (
     input logic clk,
     input logic rst,          // synchronous power-on reset; loads pc with 0x1000, clears the IR
-
     input logic [31:0]   next_pc,
     input logic          pc_en, //when to load pc
-
     input logic [31:0]   imem_data_out, //instruction from memory.sv
     input logic          ir_en, //when to latch imem_data_out into the instruction register
-
     output logic [31:0]  pc,
     output logic [31:0]  imem_address, //drives memory.sv's imem_address input which equals pc
     output logic [31:0]  instruction
